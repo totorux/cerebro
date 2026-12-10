@@ -1,0 +1,49 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Édition attribution partages'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Édition attribution partages de l\'utilisateur :'|trans }}<br>
+{{ utilisateurs_partage.Utilisateur.nom }} - ( {{ utilisateurs_partage.Utilisateur.login }} )
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('utilisateurs_partages_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+<h5>{{ 'Statut du partage personnel :'|trans }}
+{% if utilisateurs_partage.Utilisateur.PartagePerso == '1' %}
+<a href="{{ path('utilisateurs_edit', {'id': utilisateurs_partage.Utilisateur.id}) }}" class="btn btn-success btn-icon-split btn-sm">
+    <span class="icon text-white-50">
+      <i class="fas fa-check"></i>
+    </span>
+</a>
+{% else  %}
+  <a href="{{ path('utilisateurs_edit', {'id': utilisateurs_partage.Utilisateur.id}) }}" class="btn btn-danger btn-icon-split btn-sm">
+      <span class="icon text-white-50">
+        <i class="fas fa-exclamation-triangle"></i>
+      </span>
+  </a>
+{% endif  %}
+</h5>
+<h5>{{ 'Partages hérités :'|trans }} </h5>
+{% for partagegroupe in utilisateurs_partage.Utilisateur.Service %}
+  {% if partagegroupe.Nom == "EnAttente" %}
+  {% else %}
+    <p>
+    {{ 'Groupe : %nom%'|trans({'%nom%': partagegroupe.Nom}) }} <BR>
+    {% for gpartage in partagegroupe.partages %}
+    {{ '- %nompartage% sur %nomserveur%'|trans({'%nompartage%': gpartage.NomPartage, '%nomserveur%': gpartage.Serveur.NomServeur}) }}<BR>
+    {% endfor %}
+    </p>
+  {% endif %}
+{% endfor %}
+    {{ include('utilisateurs_partages/_form.html.twig', {'button_label': 'Mettre à jour'}) }}
+    {% if utilisateurs_partage.id %}
+      {{ include('utilisateurs_partages/_delete_form.html.twig') }}
+    {% endif %}
+{% endblock %}

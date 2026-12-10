@@ -1,0 +1,51 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Liste des applications'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Liste des applications'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('applications_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+{% endblock %}
+{% block table %}
+    <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+                <th>{{ 'Nom'|trans }}</th>
+                <th>{{ 'Descriptions'|trans }}</th>
+                <th>{{ 'Services'|trans }}</th>
+                <th class="cerebro-gauche">{{ 'Attribué à'|trans }}</th>
+                <th>{{ 'Actions'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for application in applications %}
+            <tr>
+                <td data-order="{{ application.Nom }}">{{ include('attribution/_nom.html.twig', {nom: application.Nom, lien: path('applications_fiche', {'id': application.id})}) }}</td>
+                <td>{{ application.Descriptions }}</td>
+                <td>{{ application.IdServices|map(s => s.nom)|join(', ') }}</td>
+                {{ include('attribution/_cellule.html.twig', {a: attributions[application.id] ?? null, lien: path('applications_fiche', {'id': application.id})}) }}
+                <td>
+                  <div class="cerebro-actions">
+                  <form method="post" action="{{ path('applications_delete', {'id': application.id}) }}" onsubmit="return confirm('{{ 'Êtes-vous sûr de vouloir supprimer l\'application %nom% ?'|trans({'%nom%': application.Nom})|e('js') }}');">
+                      <input type="hidden" name="_method" value="DELETE">
+                      <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ application.id) }}">
+                      <button class="btn btn-danger btn-icon-split btn-sm" title="{{ 'Supprimer (les utilisateurs ne sont pas supprimés)'|trans }}">
+                        <span class="icon text-white-50"><i class="fas fa-trash-alt"></i></span>
+                      </button>
+                  </form>
+                  </div>
+                </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="5">{{ 'Pas de donnée trouvée'|trans }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

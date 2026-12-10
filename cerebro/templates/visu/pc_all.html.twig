@@ -1,0 +1,46 @@
+STARTHASH%#%{{ start_hash }}%#%{{ hash_sum }}
+{% if loked_chk == 0 %}
+LOKED%#%{{ pc_loked }}
+{% endif %}
+{% if pc_loked == 0 %}
+{% for serveur_statut in serveur_statuts %}
+CEREBROSTATUS%#%{{ serveur_statut.Statuts }}
+{% else %}
+CEREBROSTATUS%#%0
+{% endfor %}
+{% for site in ipsites %}
+OTHERSITEIP%#%{{ site.IpSite }} {{ site.IniSite }}
+{% endfor %}
+{% if user_chk == 0 %}
+{% for pc_user in pc_users %}
+USERS%#%{{ pc_user.login }}
+{% endfor %}
+{% for certificate in certificates %}
+{% if assetExists( asset('cert/'~ certificate.Fichier ~'') ) %}
+CERT%#%{{certificate.Fichier}}%#%{{ certificate.Dateexpiration ? certificate.Dateexpiration|date('Y-m-d') : ''  }}
+{% endif %}
+{% endfor %}
+{% for ssh in sshs %}
+SSHKEY%#%{{ ssh.Pubkey }}
+{% endfor %}
+{% endif %}
+{% if printer_chk == 0 %}
+{% for pcprint in ordinateur.printers %}
+{% for conf in pcprint.Model.imprimantesPilotes %}
+{% if pcprint.Published == '1' %}
+PRINTER%#%{{ nompc|upper }}%#%{{ pcprint.IpAddress }}%#%{{ pcprint.Name|upper }}_{{ conf.Nom|upper }}%#%{{ conf.ppd }}%#%{{ conf.Hash }}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% if chkgroupe == 1 %}
+{% for servprint in servprints %}
+{% for conf in servprint.Model.imprimantesPilotes %}
+{% if servprint.Published == '1' %}
+PRINTER%#%{{ nompc|upper }}%#%{{ servprint.IpAddress }}%#%{{ servprint.Name|upper }}_{{ conf.Nom|upper }}%#%{{ conf.ppd }}%#%{{ conf.Hash }}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% endif %}
+{% endif %}
+{% endif %}
+ENDHASH%#%{{ end_hash }}

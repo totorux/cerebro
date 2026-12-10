@@ -1,0 +1,99 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Utilisateur : %nom%'|trans({'%nom%': utilisateur.Nom}) }}{% endblock %}
+{% block titre_table %}
+{{ 'Utilisateur : %nom%'|trans({'%nom%': utilisateur.Nom}) }}
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('utilisateurs_edit', {'id': utilisateur.id}) }}" class="btn btn-primary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-edit"></i>
+ </span>
+</a>
+<a href="{{ path('utilisateurs_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+    <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <tbody>
+            <tr>
+                <th>{{ 'Id'|trans }}</th>
+                <td>{{ utilisateur.id }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Nom'|trans }}</th>
+                <td>{{ utilisateur.Nom }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Login'|trans }}</th>
+                <td>{{ utilisateur.Login }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Partage Perso'|trans }}</th>
+                <td>
+                {% if utilisateur.PartagePerso == "1" %}
+                <div class="btn btn-success btn-icon-split btn-sm">
+                  <span class="icon text-white-50">
+                    <i class="fas fa-check"></i>
+                  </span>
+                </div>
+                &nbsp;
+              {% else  %}
+                <div class="btn btn-danger btn-icon-split btn-sm">
+                  <span class="icon text-white-50">
+                    <i class="fas fa-exclamation-triangle"></i>
+                  </span>
+                </div>
+                &nbsp;
+                {% endif %}
+                </td>
+            </tr>
+            <tr>
+                <th>{{ 'Changement de mot de passe'|trans }}</th>
+                <td>
+                {% if utilisateur.NvMdp == "1" %}
+                  <div class="btn btn-success btn-icon-split btn-sm">
+                    <span class="icon text-white-50">
+                      <i class="fas fa-check"></i>
+                    </span>
+                  </div>
+                  &nbsp;
+                {% else  %}
+                  <div class="btn btn-danger btn-icon-split btn-sm">
+                    <span class="icon text-white-50">
+                      <i class="fas fa-exclamation-triangle"></i>
+                    </span>
+                  </div>
+                  &nbsp;
+                  {% endif %}
+                                {% if utilisateur.NvMdp == "1" and utilisateur.MdpChangement is not null %}
+                  <span class="small text-body-secondary"><i class="fas fa-lock me-1"></i>{{ 'Saisie manuelle du %date%, en attente d\'un poste'|trans({'%date%': utilisateur.MdpChangementDate ? utilisateur.MdpChangementDate|date('d/m/Y H:i') : '?'}) }}</span>
+                {% endif %}
+</td>
+            </tr>
+            <tr>
+                <th>{{ 'Service(s)'|trans }}</th>
+                <td>
+                  {% for service in utilisateur.service %}
+                    {{ service.nom }}
+                  {% endfor %}
+              </td>
+            </tr>
+        </tbody>
+    </table>
+    {% if vpn_id != "0" %}
+      <div align=right >
+        {{ 'Configuration VPN / Proxy trouvée : suppression avant celle de l\'utilisateur'|trans }}
+        {{ include('utilisateurs/_delete_form_vpn.html.twig') }}
+      </div>
+    {% else %}
+      <div align=right >
+        {{ include('utilisateurs/_delete_form.html.twig') }}
+      </div>
+    {% endif %}
+{% endblock %}

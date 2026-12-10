@@ -1,0 +1,12 @@
+# Cerebro - messages de validation en anglais
+# Clé = texte français (affiché tel quel si la traduction manque)
+"Adresse déjà attribuée à un autre serveur": "Address already assigned to another server"
+"Ce nom est déjà utilisé.": "This name is already used."
+"L'identifiant ne doit pas contenir d'espace.": "The login must not contain spaces."
+"Le mot de passe doit contenir au moins un caractère spécial (ex. ! ? @ # - _ .).": "The password must contain at least one special character (e.g. ! ? @ # - _ .)."
+"Le mot de passe doit contenir au moins un chiffre.": "The password must contain at least one digit."
+"Le mot de passe doit faire au moins {{ limit }} caractères.": "The password must be at least {{ limit }} characters long."
+"Les deux mots de passe ne correspondent pas.": "The two passwords do not match."
+"Mot de passe actuel incorrect.": "Incorrect current password."
+"Un compte utilise déjà cet identifiant.": "An account already uses this login."
+"Un groupe porte déjà ce nom.": "A group already has this name."

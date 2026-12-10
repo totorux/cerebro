@@ -1,0 +1,8 @@
+<form method="post" action="{{ path('certificate_delete', {'id': certificate.id}) }}" onsubmit="return confirm('{{ 'Voulez-vous vraiment supprimer le certificat : %nom% ?'|trans({'%nom%': certificate.Nom})|e('js') }}');">
+    <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ certificate.id) }}">
+    <button class="btn btn-danger btn-icon-split btn-sm">
+      <span class="icon text-white-50">
+          <i class="fas fa-trash-alt"></i>
+      </span>
+    </button>
+</form>

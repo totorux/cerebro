@@ -1,0 +1,18 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Nouvelle clé SSH'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Nouvelle clé SSH ('|trans }}<i>{{ 'ssh-keygen -t rsa -o'|trans }}</i> {{ 'puis'|trans }} <i>{{ 'cat ~/.ssh/id_rsa.pub'|trans }}</i>)
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('app_sshkey_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+    {{ include('sshkey/_form.html.twig') }}
+{% endblock %}

@@ -1,0 +1,4 @@
+{# {{ login }}%#%{{ u2f }}%#%{{ luks }}%#%{{ expdate|date("Y/m/d") }} #}
+{% for token in tokens %}
+{{ login }}%#%{{ token.u2f }}%#%{{ token.luks }}%#%{{ token.expireAt|date("Y/m/d") }}</br>
+{% endfor %}

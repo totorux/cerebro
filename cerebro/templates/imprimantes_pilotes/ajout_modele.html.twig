@@ -1,0 +1,134 @@
+{% extends 'base.html.twig' %}
+
+{# Ajout de plusieurs configurations (pilotes) à un modèle d'imprimante : une ligne = un nom + un PPD
+   EN: adds several configurations (drivers) to a printer model: one row = a name + a PPD #}
+{% block title %}CEREBRO : {{ 'Configurations du modèle %ref%'|trans({'%ref%': modele.Ref}) }}{% endblock %}
+{% block titre_barre %}<h1 class="m-0">{{ 'Configurations du modèle %ref%'|trans({'%ref%': modele.Ref}) }}</h1>{% endblock %}
+
+{% block body %}
+<div class="card card-outline card-primary">
+  <div class="card-header d-flex align-items-center">
+    <h2 class="card-title m-0 fs-6 fw-semibold">{{ modele.Ref }} <span class="text-body-secondary">({{ modele.Os ? modele.Os.System : '?' }})</span></h2>
+    <span class="badge text-bg-secondary ms-auto">{{ '%n% configuration(s)'|trans({'%n%': existants|length}) }}</span>
+    <a href="{{ path('imprimantes_modeles_show', {'id': modele.id}) }}" class="btn btn-sm btn-secondary ms-2" title="{{ 'Retour au modèle'|trans }}"><i class="fas fa-list-alt"></i></a>
+  </div>
+  <form method="post" enctype="multipart/form-data" class="card-body" id="form-configurations">
+    <input type="hidden" name="_token" value="{{ csrf_token('pilotes_modele' ~ modele.id) }}">
+
+    <div class="cerebro-depot-ppd border border-2 rounded p-3 text-center text-body-secondary mb-3" id="depot-ppd" tabindex="0" role="button">
+      <i class="fas fa-upload me-1"></i>{{ 'Déposez un ou plusieurs fichiers PPD ici, ou cliquez pour les choisir : une ligne par fichier, nom proposé d\'après le nom du fichier'|trans }}
+      <input type="file" id="depot-ppd-fichiers" accept=".ppd,.PPD" multiple hidden>
+    </div>
+
+    <table class="table table-sm align-middle" id="table-configurations">
+      <thead><tr><th style="width:32%">{{ 'Nom affiché sur le poste'|trans }}</th><th>{{ 'Fichier PPD'|trans }}</th><th style="width:1%"></th></tr></thead>
+      <tbody>
+        {% for p in existants %}
+          <tr class="text-body-secondary">
+            <td>{{ p.Nom }}</td>
+            <td>{{ p.Ppd }}</td>
+            <td>{{ include('imprimantes_pilotes/_actions_configuration.html.twig') }}</td>
+          </tr>
+        {% endfor %}
+        {# Une ligne vide au départ ; « Ajouter une ligne » ou le dépôt de fichiers en ajoutent / one empty row to start #}
+        {% for i in 1..1 %}
+          <tr class="cerebro-ligne-config">
+            <td><input type="text" name="noms[]" class="form-control form-control-sm" placeholder="{{ 'Nom'|trans }}" pattern="[A-Za-z0-9._ \-]+"></td>
+            <td><input type="file" name="ppds[]" class="form-control form-control-sm" accept=".ppd,.PPD"></td>
+            <td><button type="button" class="btn btn-sm btn-outline-secondary cerebro-retirer-ligne" aria-label="{{ 'Retirer la ligne'|trans }}" title="{{ 'Retirer la ligne'|trans }}"><i class="fas fa-times"></i></button></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="d-flex flex-wrap gap-2 justify-content-between">
+      <button type="button" class="btn btn-outline-primary btn-sm" id="ajouter-ligne"><i class="fas fa-plus me-1"></i>{{ 'Ajouter une ligne'|trans }}</button>
+      <div class="d-flex gap-2">
+        <a href="{{ path('imprimantes_modeles_show', {'id': modele.id}) }}" class="btn btn-secondary">{{ 'Annuler'|trans }}</a>
+        <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i><span id="libelle-enregistrer">{{ 'Enregistrer'|trans }}</span></button>
+      </div>
+    </div>
+  </form>
+</div>
+{% for p in existants %}
+  <form method="post" action="{{ path('imprimantes_pilotes_delete', {'id': p.id}) }}" id="supprimer-configuration-{{ p.id }}" hidden
+        onsubmit="return confirm({{ 'Supprimer la configuration %nom% ?'|trans({'%nom%': p.Nom})|json_encode|e('html_attr') }});">
+    <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ p.id) }}">
+    <input type="hidden" name="retour" value="modele">
+  </form>
+{% endfor %}
+{% endblock %}
+
+{% block javascripts %}
+<script>
+(function () {
+  var form = document.getElementById('form-configurations');
+  if (!form) { return; }
+  var corps = document.querySelector('#table-configurations tbody');
+  var modele = document.querySelector('.cerebro-ligne-config');
+  var libelle = document.getElementById('libelle-enregistrer');
+  var txtEnregistrer = {{ 'Enregistrer les %n% configuration(s)'|trans|json_encode|raw }};
+  var txtSimple = {{ 'Enregistrer'|trans|json_encode|raw }};
+
+  function lignes() { return corps.querySelectorAll('.cerebro-ligne-config'); }
+  function nouvelleLigne() {
+    var l = modele.cloneNode(true);
+    l.querySelectorAll('input').forEach(function (i) { i.value = ''; });
+    corps.appendChild(l);
+    return l;
+  }
+  // Ligne vide disponible (ou nouvelle) / Empty row available (or a new one)
+  function ligneVide() {
+    var vides = Array.prototype.filter.call(lignes(), function (l) { return !l.querySelector('input[type=file]').files.length; });
+    return vides[0] || nouvelleLigne();
+  }
+  // Nom proposé d'après le fichier : extension et caractères parasites retirés / Name suggested from the file name
+  function nomPropose(fichier) {
+    return fichier.replace(/\.ppd$/i, '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
+  }
+  function majLibelle() {
+    var n = Array.prototype.filter.call(lignes(), function (l) {
+      return l.querySelector('input[type=text]').value.trim() && l.querySelector('input[type=file]').files.length;
+    }).length;
+    libelle.textContent = n ? txtEnregistrer.replace('%n%', n) : txtSimple;
+  }
+  function placer(fichiers) {
+    Array.prototype.forEach.call(fichiers, function (f) {
+      var l = ligneVide();
+      var dt = new DataTransfer(); dt.items.add(f);
+      l.querySelector('input[type=file]').files = dt.files;
+      var nom = l.querySelector('input[type=text]');
+      if (!nom.value.trim()) { nom.value = nomPropose(f.name); }
+    });
+    majLibelle();
+  }
+
+  document.getElementById('ajouter-ligne').addEventListener('click', function () { nouvelleLigne(); });
+  corps.addEventListener('click', function (e) {
+    var b = e.target.closest('.cerebro-retirer-ligne');
+    if (!b) { return; }
+    var l = b.closest('tr');
+    if (lignes().length > 1) { l.remove(); } else { l.querySelectorAll('input').forEach(function (i) { i.value = ''; }); }
+    majLibelle();
+  });
+  corps.addEventListener('change', function (e) {
+    if (e.target.type === 'file' && e.target.files.length) {
+      var nom = e.target.closest('tr').querySelector('input[type=text]');
+      if (!nom.value.trim()) { nom.value = nomPropose(e.target.files[0].name); }
+    }
+    majLibelle();
+  });
+  corps.addEventListener('input', majLibelle);
+
+  // Zone de dépôt / Drop zone
+  var depot = document.getElementById('depot-ppd');
+  var choix = document.getElementById('depot-ppd-fichiers');
+  depot.addEventListener('click', function () { choix.click(); });
+  depot.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choix.click(); } });
+  choix.addEventListener('change', function () { placer(choix.files); choix.value = ''; });
+  ['dragenter', 'dragover'].forEach(function (t) { depot.addEventListener(t, function (e) { e.preventDefault(); depot.classList.add('border-primary'); }); });
+  ['dragleave', 'drop'].forEach(function (t) { depot.addEventListener(t, function (e) { e.preventDefault(); depot.classList.remove('border-primary'); }); });
+  depot.addEventListener('drop', function (e) { placer(e.dataTransfer.files); });
+})();
+</script>
+{% endblock %}

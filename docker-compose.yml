@@ -1,0 +1,87 @@
+# Cerebro — Debian 13 / Symfony 7.4 / MariaDB 11.4
+# Toute la configuration est dans le fichier .env voisin (modèle : .env.example).
+services:
+  cerebrodb-git:
+    image: mariadb:${MARIADB_VERSION:-11.4}
+    container_name: cerebrodb-git
+    restart: always
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?MARIADB_ROOT_PASSWORD manquant dans .env}
+      MARIADB_DATABASE: ${CEREBRO_MYSQL_DB:-cerebro}
+      MARIADB_USER: ${CEREBRO_MYSQL_LOGIN:-cerebro}
+      MARIADB_PASSWORD: ${CEREBRO_MYSQL_PASSWORD:?CEREBRO_MYSQL_PASSWORD manquant dans .env}
+      # Au passage 10.5 -> 11.4 sur des données existantes : mise à niveau des tables système
+      MARIADB_AUTO_UPGRADE: "1"
+      TZ: ${TZ:-Europe/Paris}
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    # Aucun port publié : la base n'est joignable que par Cerebro, sur le réseau interne cerebro-db
+    # Maintenance : docker exec -it cerebrodb-git mariadb -u root -p
+    # EN: no published port: only Cerebro reaches the database, on the internal cerebro-db network
+    networks:
+      - cerebro-db
+    volumes:
+      - ${MARIADB_DATA_DIR:-/home/cerebro/mysql}:/var/lib/mysql
+      # Fichiers .sql / .sql.gz importés automatiquement si (et seulement si) le dossier de la base est vide
+      - ${MARIADB_INIT_DIR:-/home/cerebro/echange/init-db}:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Ping avec le compte root (fonctionne aussi sur une base reprise de l'ancienne version)
+      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -u root -p\"$$MARIADB_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  cerebro:
+    # Image construite par Komodo (menu Builds) depuis le dépôt Git, sur ce même serveur
+    image: ${CEREBRO_IMAGE:-cerebro:latest}
+    pull_policy: never
+    container_name: cerebro-webapp-git
+    # Nom de la machine (hostname du conteneur) : nom de mail d'Exim (/etc/mailname) ; l'expéditeur des mails est CEREBRO_MAIL
+    # EN: machine name (container hostname): Exim mail name (/etc/mailname); the mail sender is CEREBRO_MAIL
+    hostname: ${CEREBRO_HOSTNAME:-${CEREBRO_URL:-cerebro}}
+    restart: always
+    tty: true
+    env_file: .env
+    ports:
+      - "${CEREBRO_HTTP_PORT:-80}:80"
+      - "${CEREBRO_HTTPS_PORT:-443}:443"
+      - "${CEREBRO_SSH_PORT:-22}:22"
+      - "${APT_CACHE_PORT:-19999}:19999"
+    volumes:
+      - ${CEREBRO_DATA_DIR:-/home/cerebro}/public:/var/www/cerebro/public
+      - ${CEREBRO_DATA_DIR:-/home/cerebro}/repo:/var/www/repository
+      - ${CEREBRO_DATA_DIR:-/home/cerebro}/ssh:/root/.ssh
+      - ${CEREBRO_DATA_DIR:-/home/cerebro}/ssh-user:/home/${LOCAL_SSH_USER_LOGIN:-localadmin}/.ssh
+      - ${CEREBRO_DATA_DIR:-/home/cerebro}/ssh-www-data:/var/www/.ssh
+      - ${CEREBRO_DATA_DIR:-/home/cerebro}/apt-cacher:/var/cache/apt-cacher-ng
+      - ${CEREBRO_DATA_DIR:-/home/cerebro}/cert:/etc/cert
+      - ${CEREBRO_DATA_DIR:-/home/cerebro}/gnupg:/root/.gnupg
+      - ${CEREBRO_DATA_DIR:-/home/cerebro}/echange:/echange
+      - ${CEREBRO_DATA_DIR:-/home/cerebro}/logs/apache2:/var/log/apache2
+      # (plus de montage de /etc/cron.d/cerebro : les tâches sont dans le crontab de root, régénéré par l'entrypoint)
+      # État de Cerebro conservé entre deux Deploy (sinon perdu à la recréation du conteneur) : bilans de vérification et
+      # de suppression des distributions, paquets cerebro-cli construits, état des clés (status, journal recopié)
+      # EN: Cerebro state kept across Deploys (otherwise lost when the container is recreated)
+      - ${CEREBRO_DATA_DIR:-/home/cerebro}/etat/repo-manager:/var/www/cerebro/var/repo-manager
+      - ${CEREBRO_DATA_DIR:-/home/cerebro}/etat/cerebro-cli:/var/www/cerebro/var/cerebro-cli
+      - ${CEREBRO_DATA_DIR:-/home/cerebro}/etat/cerebro-keys:/var/www/cerebro/var/cerebro-keys
+      # Historique des versions (année.mois.build attribué à chaque nouvelle image) / Version history
+      - ${CEREBRO_DATA_DIR:-/home/cerebro}/etat/version:/var/lib/cerebro-version
+      # Sauvegardes quotidiennes de la base (sauv-cerebro.sh, 3 derniers jours) ; restauration : /tools/restaure-cerebro.sh
+      # EN: daily database backups (sauv-cerebro.sh, last 3 days); restore: /tools/restaure-cerebro.sh
+      - ${CEREBRO_DATA_DIR:-/home/cerebro}/sauvegardes:/var/backups/cerebro
+      # Plus de montage de .env.local : il est généré par entrypoint.sh à partir de .env
+    # default : ports publiés, annuaire, partages, base externe ; cerebro-db : accès à MariaDB
+    # EN: default: published ports, directory, shares, external database; cerebro-db: MariaDB access
+    networks:
+      - default
+      - cerebro-db
+    depends_on:
+      cerebrodb-git:
+        condition: service_healthy
+
+networks:
+  # Réseau interne (internal: true) : ni accès à l'extérieur, ni depuis l'extérieur ; seuls la base et Cerebro y sont
+  # EN: internal network: no access to or from outside; only the database and Cerebro are on it
+  cerebro-db:
+    internal: true

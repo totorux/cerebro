@@ -1,0 +1,235 @@
+#!/bin/bash
+
+# Var
+
+script_name="cerebro-cli"
+# The build tool does not substitute PKG_VER in DEBIAN scripts: read the
+# version from the dpkg database (falls back to "unknown").
+script_version="`dpkg-query -W -f='${Version}' cerebro-cli 2>/dev/null`"
+[ -n "$script_version" ] || script_version="unknown"
+controle="/etc/security/policy-run"
+cli_dossier_tmp="/cerebro_cli/tmp"
+logfile='/var/log/cerebro-cli.log'
+dateinst=`date +%d-%m-%y" à "%Hh%M`
+
+# Fonction
+
+showtitle () {
+# Show text in # frame
+	cadre=""
+	nbd=$((${#1}+4))
+	i=0
+	while [ $i -lt $nbd ]
+	do
+		i=$(($i+1))
+		cadre="#$cadre"
+	done
+	echo ""
+	echo $cadre
+	echo "# $1 #"
+	echo $cadre
+	echo ""
+}
+
+# Script
+
+if [ -e $controle ]
+then
+	echo "$dateinst - Updating: $script_name - version $script_version" >> $logfile
+	touch /tmp/outils-cerebro_cli.update
+else
+	echo "$dateinst - Installing: $script_name - version $script_version" >> $logfile
+	touch /tmp/outils-cerebro_cli.install
+fi
+if [ -e /cerebro_cli ]
+then
+	if [ ! -e /etc/security/policy-run ]
+	then
+		showtitle "Setup policy on login"
+		chmod -R 777 /cerebro_cli/tmp/late #
+		ln -s /cerebro_cli/cli/policy-run.sh /etc/security/policy-run #
+	fi
+	if  [ `cat /etc/pam.d/common-auth | grep policy-run | wc -l` -eq 0 ]
+	then
+		echo "Update pam"
+		echo "auth    optional        pam_exec.so     /etc/security/policy-run" >> /etc/pam.d/common-auth
+	fi
+
+	if [ ! -e $cli_dossier_tmp/first_run ]
+	then
+		echo "Setup first_run folder"
+		mkdir -p $cli_dossier_tmp/first_run
+	fi
+
+	if [ `cat /var/spool/incron/root | grep policy-run-late | wc | awk '{ print $1 }'` -eq 0 ]
+	then
+		echo "Setup incron for run late"
+		echo "/cerebro_cli/tmp/late IN_CLOSE_WRITE /cerebro_cli/cli/policy-run-late.sh" >> /var/spool/incron/root
+		chown root:incron /var/spool/incron/root
+		chmod 600 /var/spool/incron/root
+		service incron restart
+	fi
+
+	if [ ! -e /etc/logrotate.d/cerebro-cli ]
+	then
+		echo "Setup logrotate"
+		echo "/var/log/cerebro-cli.log {
+			monthly
+			rotate 12
+			compress
+			delaycompress
+			missingok
+			notifempty
+			create 777 root root
+	}
+	" > /etc/logrotate.d/cerebro-cli
+	fi
+
+	for file in policy-msg.sh policy-run-late.sh policy-run.sh
+	do
+		chmod 755 /cerebro_cli/cli/$file #
+	done
+# Install system tools
+	for file in `ls /cerebro_cli/cli/sys-bin`
+	do
+		script_name=`echo $file | awk -F "/" '{ print $NF }' | sed 's/\.sh//g'`
+		if [ ! -L /usr/bin/$script_name ] && [ ! -e /usr/bin/$script_name ]
+		then
+			ln -s /cerebro_cli/cli/sys-bin/$file /usr/bin/$script_name
+		fi
+	done
+	if [ ! -L /usr/bin/cerebro_conf-reload-all-force ]
+	then
+		ln -s /cerebro_cli/cli/sys-bin/cerebro_conf-reload-all-force.sh /usr/bin/cerebro_conf-reload-all-force
+	fi
+	# Liens des outils des modules, seulement si le module fait partie du paquet (paquet construit par Cerebro)
+	# EN: links to the module tools, only when the module is in the package (package built by Cerebro)
+	if [ ! -L /usr/bin/cerebro_printer-whitelist ] && [ -e /cerebro_cli/cli/policy-installer/print-management/cerebro-printer-whitelist.sh ]
+	then
+		ln -s /cerebro_cli/cli/policy-installer/print-management/cerebro-printer-whitelist.sh /usr/bin/cerebro_printer-whitelist
+	fi
+	if [ ! -L /usr/bin/cerebro_certificate-chrome-management ] && [ -e /cerebro_cli/cli/policy-installer/certificate-management/cerebro_cli-certificate_chrome_management ]
+	then
+		ln -s /cerebro_cli/cli/policy-installer/certificate-management/cerebro_cli-certificate_chrome_management /usr/bin/cerebro_certificate-chrome-management
+	fi
+	# Liens devenus orphelins (module retiré du paquet) / Links left dangling (module removed from the package)
+	for l in /usr/bin/cerebro_* /usr/bin/cerebro-* /cerebro_cli/bin/* /cerebro_cli/cli/policy-admin/* /cerebro_cli/cli/policy-user/*
+	do
+		if [ -L "$l" ] && [ ! -e "$l" ]
+		then
+			case "`readlink "$l"`" in
+				/cerebro_cli/*) rm -f "$l" ;;
+			esac
+		fi
+	done
+	# ---------------------------------------------------------------
+	# Migration from previous versions (idempotent, replayed on every
+	# configure, no effect when there is nothing to fix)
+	# ---------------------------------------------------------------
+	# Old postinst: $cli_dossier_tmp was undefined -> stray /first_run folder
+	if [ -d /first_run ]
+	then
+		rmdir /first_run 2>/dev/null
+	fi
+	# Late run: old lock (inside late/, could stay stuck forever) and stale
+	# start_late, only when no late run is in progress.
+	if ! pgrep -f policy-run-late.sh >/dev/null 2>&1
+	then
+		rm -f $cli_dossier_tmp/late/start_late.lock $cli_dossier_tmp/late/start_late
+		rm -rf $cli_dossier_tmp/late-run.lock
+	fi
+	# Status files from the previous version
+	rm -rf $cli_dossier_tmp/policy_exec_all-status $cli_dossier_tmp/last_policy_exec_all_status
+	# Force activate_modules on next login (new modules in the package)
+	rm -f $cli_dossier_tmp/activate_modules.stamp
+	# Server status cache
+	rm -f $cli_dossier_tmp/cerebro_statut
+	# Old share map temp file (777 in /tmp, could keep removed shares)
+	rm -f /tmp/share.tmp
+	# PAM: old versions of install-token re-inserted the u2f lines on every
+	# run. Duplicates are only REPORTED: removing them automatically would
+	# shift the "[success=9 ...]" jump set on pam_unix and could block
+	# logins. Fix manually on the reported computers, after checking the
+	# file.
+	if [ -e /etc/pam.d/common-auth ]
+	then
+		pam_dup=`grep -E 'pam_exec\.so[[:space:]]+/etc/security/(policy-run|acces-management|u2f)|pam_u2f\.so' /etc/pam.d/common-auth | sort | uniq -d | wc -l`
+		if [ $pam_dup -gt 0 ]
+		then
+			echo "$dateinst - WARNING PAM : $pam_dup duplicated Cerebro line(s) in /etc/pam.d/common-auth, manual check needed" >> $logfile
+			showtitle "WARNING : duplicated Cerebro lines in /etc/pam.d/common-auth (see $logfile)"
+		fi
+	fi
+
+	if [ ! -e /cerebro_cli/cli/cerebro-config ]
+	then
+		cp /cerebro_cli/cli/cerebro-config-ini /cerebro_cli/cli/cerebro-config #
+		showtitle "Installing policy..."
+		/bin/bash /cerebro_cli/cli/policy-installer/policy-install.sh
+	else
+		mv /cerebro_cli/cli/cerebro-config /cerebro_cli/cli/cerebro-config_bkp
+		showtitle "Update cerebro-config..."
+		if [ -e /cerebro_cli/cli/cli-config.sh ]
+		then
+			if [ ! -e /cerebro_cli/cli/cerebro-config_bkp ]
+			then
+				echo 'ERROR : File : /cerebro_cli/cli/cerebro-config_bkp not existe or no access'
+				exit 1
+			else
+				source /cerebro_cli/cli/cerebro-config_bkp
+				cp /cerebro_cli/cli/cerebro-config-ini /cerebro_cli/cli/cerebro-config
+				# Mot de passe par l'environnement (absent de ps) ; keyring_mode repris (auto si absent : ancienne version)
+				# EN: password through the environment (not in ps); keyring_mode kept (auto when missing: older version)
+				CLI_VISUPWD="$visupwd" /bin/bash /cerebro_cli/cli/cli-config.sh --visulogin "$visulogin" --cerebrosrv "$cerebrosrv" --cert "$cert" --office_ip_16_network "$office_ip_16_network" --office_ip_24_network "$office_ip_24_network" --local_other_root "$local_other_root"  --local_printer "$local_printer" --U2F_mapping_file "$U2F_mapping_file" --u2f_domain "$u2f_domain" --stable_repo "$stable_repo" --testing_repo "$testing_repo" --keyring_mode "${keyring_mode:-auto}"
+			fi
+		fi
+	fi
+	# Module mot de passe déjà actif : activate_modules ne rejoue pas son installation (lien déjà présent).
+	# Rejouée ici à chaque mise à jour du paquet : nouvelles lignes PAM (avant pam_ecryptfs), clé du poste.
+	# EN: password module already active: activate_modules does not replay its installation (link present).
+	#     Replayed here on every package update: new PAM lines (before pam_ecryptfs), computer key.
+	if [ -L /cerebro_cli/cli/policy-admin/admin-password.sh ] && [ -e /cerebro_cli/cli/policy-installer/password-management/install-password.sh ]
+	then
+		/bin/bash /cerebro_cli/cli/policy-installer/password-management/install-password.sh
+	fi
+else
+	showtitle "Install / update problem, /cerebro_cli not found !!"
+fi
+
+# Mise à jour automatique des postes (cerebro-desktop-update) : option de la page « Paquet cerebro-cli » de Cerebro.
+#   auto   : activée ici (cerebro-desktop-update -postinst : ne remet pas à zéro un poste déjà activé)
+#   manuel : livrée seulement, activation sur le poste par cerebro-desktop-update -ia
+#   absente du paquet : désactivée (planification cron et incron retirées, dossier et journal gardés)
+# EN: automatic computer update, option of the Cerebro "cerebro-cli package" page: auto (enabled here), manuel
+#     (shipped only, enabled on the computer with -ia), missing from the package (disabled, folder and log kept).
+du_script=/cerebro_cli/desktop-update/cerebro-desktop-update
+du_lien=/usr/local/sbin/cerebro-desktop-update
+du_mode="`cat /cerebro_cli/cli/desktop-update.mode 2>/dev/null`"
+if [ -s "$du_script" ]
+then
+	chmod 755 "$du_script"
+	mkdir -p /usr/local/sbin
+	ln -sf "$du_script" "$du_lien"
+	if [ "$du_mode" = "auto" ]
+	then
+		if /bin/bash "$du_script" -postinst >> $logfile 2>&1
+		then
+			echo "$dateinst - cerebro-desktop-update : enabled" >> $logfile
+		else
+			echo "$dateinst - cerebro-desktop-update : ERROR while enabling (see /var/log/cerebro-desktop-update.log)" >> $logfile
+		fi
+	else
+		echo "$dateinst - cerebro-desktop-update : shipped, to enable on the computer: cerebro-desktop-update -ia" >> $logfile
+	fi
+else
+	if [ -e /etc/cron.d/cerebro-desktop-update ] || grep -qs cerebro-desktop-update /var/spool/incron/root
+	then
+		rm -f /etc/cron.d/cerebro-desktop-update
+		[ -e /var/spool/incron/root ] && sed -i '/cerebro-desktop-update/d' /var/spool/incron/root
+		incrontab --reload > /dev/null 2>&1
+		echo "$dateinst - cerebro-desktop-update : not in this cerebro-cli version, disabled (folder and log kept)" >> $logfile
+	fi
+	[ -L "$du_lien" ] && rm -f "$du_lien"
+	rm -f /usr/local/sbin/cerebro-desktop-update-icone
+fi
+exit 0

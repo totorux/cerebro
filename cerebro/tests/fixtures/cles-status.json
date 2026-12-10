@@ -1,0 +1,253 @@
+{
+ "generated": "2026-10-29T11:53:52+01:00",
+ "tool": "1",
+ "fqdn": "cerebro.exemple.fr",
+ "https": {
+  "active": {
+   "subject": "cerebro.exemple.fr",
+   "subject_dn": "CN=cerebro.exemple.fr",
+   "issuer": "AC Exemple",
+   "issuer_dn": "CN=AC Exemple",
+   "not_before": 1793266578,
+   "not_after": 1819186578,
+   "days_left": 299,
+   "san": [
+    "DNS:cerebro.exemple.fr"
+   ],
+   "sha256": "d53cab763409b3d678edcd1d353e866e97ac2a5c171c127da01c88722e92596d",
+   "self_signed": false,
+   "ca": false,
+   "key": "RSA 2048",
+   "serial": "07",
+   "signature": "RSA-SHA256",
+   "digest": "sha256"
+  },
+  "chain": [
+   {
+    "subject": "AC Exemple",
+    "subject_dn": "CN=AC Exemple",
+    "issuer": "AC Exemple",
+    "issuer_dn": "CN=AC Exemple",
+    "not_before": 1793266577,
+    "not_after": 2108626577,
+    "days_left": 3649,
+    "san": [],
+    "sha256": "7dc23b7f61dd5201a25cf60d3139a9a0e39a0bf3550e23a0d581960a1ade9fe0",
+    "self_signed": true,
+    "ca": true,
+    "key": "RSA 2048",
+    "serial": "110AFC61789BAE34C01C7331E3FED499210EBEB8",
+    "signature": "RSA-SHA256",
+    "digest": "sha256"
+   }
+  ],
+  "served": null,
+  "served_matches": null,
+  "key_match": true,
+  "issuer_type": "entreprise",
+  "anchored": true,
+  "pending": null,
+  "ca": {
+   "subject": "Cerebro internal CA (exemple.fr)",
+   "subject_dn": "CN=Cerebro internal CA (exemple.fr)",
+   "issuer": "Cerebro internal CA (exemple.fr)",
+   "issuer_dn": "CN=Cerebro internal CA (exemple.fr)",
+   "not_before": 1793266556,
+   "not_after": 2108626556,
+   "days_left": 3649,
+   "san": [],
+   "sha256": "0f32d8554c8b93c63d4ae3cad29ac48b51d2fcfa1e1ff4a6ea2077e963adeb45",
+   "self_signed": true,
+   "ca": true,
+   "key": "RSA 4096",
+   "serial": "6C0E4EE1D366836E63E8F6DEA6624D98A910FD0E",
+   "signature": "RSA-SHA256",
+   "digest": "sha256"
+  },
+  "renew_days": 30,
+  "digest_default": "sha256",
+  "digests": [
+   "sha256",
+   "sha384",
+   "sha512"
+  ]
+ },
+ "trust": [
+  {
+   "name": "cerebro-ca-0f32d855",
+   "subject": "Cerebro internal CA (exemple.fr)",
+   "subject_dn": "CN=Cerebro internal CA (exemple.fr)",
+   "issuer": "Cerebro internal CA (exemple.fr)",
+   "issuer_dn": "CN=Cerebro internal CA (exemple.fr)",
+   "not_before": 1793266556,
+   "not_after": 2108626556,
+   "days_left": 3649,
+   "san": [],
+   "sha256": "0f32d8554c8b93c63d4ae3cad29ac48b51d2fcfa1e1ff4a6ea2077e963adeb45",
+   "self_signed": true,
+   "ca": true,
+   "key": "RSA 4096",
+   "serial": "6C0E4EE1D366836E63E8F6DEA6624D98A910FD0E",
+   "signature": "RSA-SHA256",
+   "digest": "sha256"
+  },
+  {
+   "name": "entreprise-7dc23b7f",
+   "subject": "AC Exemple",
+   "subject_dn": "CN=AC Exemple",
+   "issuer": "AC Exemple",
+   "issuer_dn": "CN=AC Exemple",
+   "not_before": 1793266577,
+   "not_after": 2108626577,
+   "days_left": 3649,
+   "san": [],
+   "sha256": "7dc23b7f61dd5201a25cf60d3139a9a0e39a0bf3550e23a0d581960a1ade9fe0",
+   "self_signed": true,
+   "ca": true,
+   "key": "RSA 2048",
+   "serial": "110AFC61789BAE34C01C7331E3FED499210EBEB8",
+   "signature": "RSA-SHA256",
+   "digest": "sha256"
+  }
+ ],
+ "gpg": {
+  "keys": [
+   {
+    "fpr": "79EC588C2EC4B3DE967EB23D0C84D3221EEF850F",
+    "keyid": "0C84D3221EEF850F",
+    "uid": "Cerebro (Repo key) <securite@exemple.fr>",
+    "created": 1793266575,
+    "expires": 1856338575,
+    "days_left": 729,
+    "revoked": false,
+    "secret": true,
+    "roles": [
+     "signe",
+     "paquet"
+    ],
+    "revocation_cert": true
+   }
+  ],
+  "signers": [
+   "79EC588C2EC4B3DE967EB23D0C84D3221EEF850F"
+  ],
+  "managed": true,
+  "package": [
+   "79EC588C2EC4B3DE967EB23D0C84D3221EEF850F"
+  ],
+  "repos": [
+   {
+    "branch": "testing",
+    "family": "ubuntu",
+    "codename": "noble",
+    "signwith": [
+     "79EC588C2EC4B3DE967EB23D0C84D3221EEF850F"
+    ],
+    "signed_by": [
+     "79EC588C2EC4B3DE967EB23D0C84D3221EEF850F"
+    ],
+    "unknown_signers": [],
+    "consistent": true,
+    "keyring_version": null
+   },
+   {
+    "branch": "stable",
+    "family": "ubuntu",
+    "codename": "noble",
+    "signwith": [
+     "79EC588C2EC4B3DE967EB23D0C84D3221EEF850F"
+    ],
+    "signed_by": [
+     "79EC588C2EC4B3DE967EB23D0C84D3221EEF850F"
+    ],
+    "unknown_signers": [],
+    "consistent": true,
+    "keyring_version": null
+   }
+  ],
+  "pubkey_file": "repo.gpg.key",
+  "pubkey_fprs": [
+   "79EC588C2EC4B3DE967EB23D0C84D3221EEF850F"
+  ],
+  "expire_default": "2y"
+ },
+ "ssh": {
+  "key": null,
+  "targets": []
+ },
+ "package": {
+  "version": 11,
+  "built": "2026-10-29T10:36:53+01:00",
+  "file": "cerebro-keyring_11_all.deb",
+  "sha256": "840d62890efe2b2ecfd79cc0af7fe47cecba8ac1b28f632b8efeaf55b111a9dd",
+  "gpg": [
+   "79EC588C2EC4B3DE967EB23D0C84D3221EEF850F"
+  ],
+  "trust": [
+   {
+    "name": "cerebro-ca-0f32d855",
+    "sha256": "0f32d8554c8b93c63d4ae3cad29ac48b51d2fcfa1e1ff4a6ea2077e963adeb45",
+    "subject": "Cerebro internal CA (exemple.fr)"
+   },
+   {
+    "name": "entreprise-7dc23b7f",
+    "sha256": "7dc23b7f61dd5201a25cf60d3139a9a0e39a0bf3550e23a0d581960a1ade9fe0",
+    "subject": "AC Exemple"
+   }
+  ],
+  "published": [
+   "Ubuntu_Noble_24.04"
+  ],
+  "name": "cerebro-keyring",
+  "dists": [
+   "Ubuntu_Noble_24.04"
+  ]
+ },
+ "package_pending_change": false,
+ "rotation": null,
+ "history": [
+  {
+   "date": "2026-10-29T10:36:53+01:00",
+   "type": "https",
+   "event": "annule",
+   "detail": "",
+   "by": null
+  },
+  {
+   "date": "2026-10-29T10:36:53+01:00",
+   "type": "keyring",
+   "event": "built",
+   "detail": "version 11",
+   "by": null
+  },
+  {
+   "date": "2026-10-29T10:36:53+01:00",
+   "type": "https",
+   "event": "diffusion",
+   "detail": "cerebro-keyring 10",
+   "by": null
+  },
+  {
+   "date": "2026-10-29T10:36:53+01:00",
+   "type": "keyring",
+   "event": "built",
+   "detail": "version 10",
+   "by": null
+  },
+  {
+   "date": "2026-10-29T10:36:52+01:00",
+   "type": "https",
+   "event": "preparation",
+   "detail": "selfsigned 83f40b7167119918830f94e160a562fc5f4755a67afe662b5d15d74b310ecbef",
+   "by": null
+  },
+  {
+   "date": "2026-10-29T10:36:18+01:00",
+   "type": "https",
+   "event": "termine",
+   "detail": "transparent",
+   "by": null
+  }
+ ],
+ "warnings": []
+}

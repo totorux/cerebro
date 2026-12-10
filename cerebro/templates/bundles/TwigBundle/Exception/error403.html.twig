@@ -1,0 +1,17 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}CEREBRO : {{ 'accès refusé'|trans }}{% endblock %}
+
+{% block body %}
+<div class="card card-outline card-danger shadow-sm mt-3" style="max-width: 640px">
+  <div class="card-body d-flex gap-3 align-items-start">
+    <i class="fas fa-lock fa-2x text-danger mt-1"></i>
+    <div>
+      <h2 class="h5 mb-2">{{ 'Accès refusé'|trans }}</h2>
+      <p class="mb-2">{{ 'Votre compte n\'a pas les droits nécessaires pour cette page ou cette action.'|trans }}</p>
+      <p class="text-body-secondary small mb-3">{{ 'Les droits sont attribués par groupe, dans le menu « Comptes Cerebro ». Adressez-vous à un administrateur de Cerebro.'|trans }}</p>
+      <a href="{{ path('accueil') }}" class="btn btn-sm btn-primary"><i class="fas fa-home me-1"></i>{{ 'Retour à l\'accueil'|trans }}</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

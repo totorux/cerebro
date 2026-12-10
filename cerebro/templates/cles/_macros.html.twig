@@ -1,0 +1,105 @@
+{# Petits éléments communs aux pages des clés et certificats / Shared bits of the keys and certificates pages #}
+
+{% macro jours(n) %}
+  {% if n is null %}
+    <span class="badge text-bg-secondary">{{ 'sans expiration'|trans }}</span>
+  {% elseif n < 0 %}
+    <span class="badge text-bg-danger">{{ 'expiré'|trans }}</span>
+  {% else %}
+    <span class="badge text-bg-{{ n <= 15 ? 'danger' : (n <= 60 ? 'warning' : 'success') }}">{{ '%jours% j'|trans({'%jours%': n}) }}</span>
+  {% endif %}
+{% endmacro %}
+
+{% macro date(ts) %}{{ ts ? ts|date('d/m/Y') : '—' }}{% endmacro %}
+
+{% macro empreinte(f) %}<code class="cles-empreinte" title="{{ f }}">{{ f|length > 16 ? f|slice(0, 8) ~ '…' ~ f|slice(-8) : f }}</code>{% endmacro %}
+
+{# Hachage de signature des certificats créés par Cerebro / Signature hash of the certificates created by Cerebro #}
+{% macro hachage(defaut, liste) %}
+  <select name="digest" class="form-select form-select-sm" style="width: auto" title="{{ 'Hachage de signature du certificat'|trans }}">
+    {% for d in liste ?: ['sha256', 'sha384', 'sha512'] %}
+      <option value="{{ d }}" {{ d == defaut ? 'selected' }}>{{ d|upper|replace({'SHA': 'SHA-'}) }}</option>
+    {% endfor %}
+  </select>
+{% endmacro %}
+
+{#
+  Bouton d'action (formulaire POST vers cles_action).
+  options : classe, icone, confirmation (texte du confirm()), champs (champs cachés {nom: valeur}), desactive
+#}
+{% macro bouton(action, libelle, options = {}) %}
+  {# Confirmation systématique : texte fourni, sinon « Confirmer : <libellé> ? » / Always confirmed: given text, otherwise "Confirm: <label>?" #}
+  {% set message = (options.confirmation ?? false) ?: 'Confirmer : %action% ?'|trans({'%action%': libelle}) %}
+  <form method="post" action="{{ path('cles_action') }}" class="d-inline"
+    onsubmit="return confirm('{{ message|e('js') }}');">
+    <input type="hidden" name="_token" value="{{ csrf_token('cles') }}">
+    <input type="hidden" name="action" value="{{ action }}">
+    {% for nom, valeur in options.champs ?? {} %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}
+    <button type="submit" class="btn btn-sm {{ options.classe ?? 'btn-primary' }}" {{ (options.desactive ?? false) ? 'disabled' }}>
+      {% if options.icone ?? false %}<i class="fas {{ options.icone }} me-1"></i>{% endif %}{{ libelle }}
+    </button>
+  </form>
+{% endmacro %}
+
+{# Bascule : bouton normal si le seuil est atteint, sinon case « forcer » et mot de confirmation #}
+{% macro bascule(action, libelle, adoption) %}
+  {% if adoption.atteint %}
+    {{ _self.bouton(action, libelle, {classe: 'btn-success', icone: 'fa-exchange-alt', confirmation: 'Confirmer la bascule ?'|trans}) }}
+  {% else %}
+    <form method="post" action="{{ path('cles_action') }}" class="d-inline-flex flex-wrap align-items-center gap-2"
+      onsubmit="return confirm('{{ 'Forcer la bascule malgré les postes en retard ?'|trans|e('js') }}');">
+      <input type="hidden" name="_token" value="{{ csrf_token('cles') }}">
+      <input type="hidden" name="action" value="{{ action }}">
+      <div class="form-check mb-0">
+        <input class="form-check-input" type="checkbox" name="forcer" value="1" id="forcer-{{ action }}">
+        <label class="form-check-label small" for="forcer-{{ action }}">{{ 'Forcer malgré les postes en retard'|trans }}</label>
+      </div>
+      <input type="text" name="confirmation" class="form-control form-control-sm" style="width: 9rem" placeholder="{{ 'BASCULER'|trans }}" autocomplete="off">
+      <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-exchange-alt me-1"></i>{{ libelle }}</button>
+    </form>
+  {% endif %}
+{% endmacro %}
+
+{# Adoption d'une version du paquet, sur une ligne / Adoption of a package version, on one line #}
+{% macro adoption(a) %}
+  {% if a.cible is not null %}
+  <div class="small d-flex flex-wrap align-items-center gap-2 mb-1">
+    <span title="{{ 'Postes avec cerebro-keyring %version% ou plus :'|trans({'%version%': a.cible}) }}">{{ 'Adoption'|trans }}</span>
+    <div class="progress" style="height: .45rem; width: 7rem" role="progressbar" aria-valuenow="{{ a.pourcent ?? 0 }}" aria-valuemin="0" aria-valuemax="100">
+      <div class="progress-bar {{ a.atteint ? 'bg-success' : 'bg-warning' }}" style="width: {{ a.pourcent ?? 0 }}%"></div>
+    </div>
+    <span><strong>{{ a.a_jour }} / {{ a.total }}</strong>{% if a.pourcent is not null %} ({{ a.pourcent }} %){% endif %} · {{ 'seuil de bascule : %seuil% %'|trans({'%seuil%': a.seuil}) }}</span>
+    <a href="{{ path('cles_postes') }}">{{ 'détail des postes'|trans }}</a>
+    {% if a.sans_signalement > 0 %}<i class="fas fa-info-circle text-body-secondary" title="{{ '%n% ordinateur(s) actif(s) sans signalement.'|trans({'%n%': a.sans_signalement}) }}"></i>{% endif %}
+  </div>
+  {% endif %}
+{% endmacro %}
+
+{# Formulaire de renouvellement d'urgence / Emergency renewal form #}
+{% macro urgence(action, libelle, aide, depot = false, hachage = null) %}
+  <details class="cles-urgence">
+    <summary class="text-danger small fw-semibold"><i class="fas fa-radiation me-1"></i>{{ libelle }}</summary>
+    <form method="post" action="{{ path(depot ? 'cles_depot' : 'cles_action') }}" enctype="multipart/form-data" class="border border-danger rounded p-2 mt-2"
+      onsubmit="return confirm('{{ 'Renouvellement d\'urgence : continuer ?'|trans|e('js') }}');">
+      <input type="hidden" name="_token" value="{{ csrf_token('cles') }}">
+      {% if depot %}<input type="hidden" name="usage" value="https-emergency">{% else %}<input type="hidden" name="action" value="{{ action }}">{% endif %}
+      {% if action == 'ssh-rotate' %}<input type="hidden" name="emergency" value="1">{% endif %}
+      <p class="small mb-2">{{ aide }}</p>
+      {% if depot %}
+        <div class="row g-2 mb-2">
+          <div class="col-md-4"><label class="form-label small mb-0">{{ 'Certificat (PEM)'|trans }}</label><input type="file" name="cert" class="form-control form-control-sm"></div>
+          <div class="col-md-4"><label class="form-label small mb-0">{{ 'Clé privée (PEM)'|trans }}</label><input type="file" name="key" class="form-control form-control-sm"></div>
+          <div class="col-md-4"><label class="form-label small mb-0">{{ 'Chaîne (facultatif)'|trans }}</label><input type="file" name="chain" class="form-control form-control-sm"></div>
+        </div>
+      {% endif %}
+      {% if hachage and not depot %}
+        <div class="mb-2 d-flex align-items-center gap-2"><label class="form-label small mb-0">{{ 'Hachage de signature du certificat'|trans }}</label>{{ _self.hachage(hachage.defaut, hachage.liste) }}</div>
+      {% endif %}
+      <div class="row g-2 align-items-end">
+        <div class="col-md-7"><label class="form-label small mb-0">{{ 'Motif (journalisé)'|trans }}</label><input type="text" name="raison" class="form-control form-control-sm" required maxlength="200"></div>
+        <div class="col-md-3"><label class="form-label small mb-0">{{ 'Tapez %mot%'|trans({'%mot%': 'URGENCE'|trans}) }}</label><input type="text" name="confirmation" class="form-control form-control-sm" required autocomplete="off"></div>
+        <div class="col-md-2"><button type="submit" class="btn btn-sm btn-danger w-100"><i class="fas fa-radiation me-1"></i>{{ 'Lancer'|trans }}</button></div>
+      </div>
+    </form>
+  </details>
+{% endmacro %}

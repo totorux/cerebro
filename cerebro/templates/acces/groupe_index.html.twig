@@ -1,0 +1,74 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO : {{ 'groupes et droits'|trans }}{% endblock %}
+{% block titre_table %}{{ 'Groupes et droits'|trans }}{% endblock %}
+{% block nouv_table %}
+  <a href="{{ path('acces_groupe_new') }}" class="btn btn-primary btn-sm"><i class="fas fa-plus me-1"></i>{{ 'Nouveau groupe'|trans }}</a>
+{% endblock %}
+
+{% block avant_table %}
+  {% for type, messages in app.flashes(['success', 'info', 'warning', 'danger']) %}
+    {% for message in messages %}
+      <div class="alert alert-{{ type }} alert-dismissible">{{ message|trans }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="{{ 'Fermer'|trans }}"></button></div>
+    {% endfor %}
+  {% endfor %}
+  <p class="text-body-secondary small mb-3">
+    <span class="cerebro-droit cerebro-droit-modification" aria-hidden="true">{{ 'M'|trans }}</span> {{ 'modification'|trans }} ·
+    <span class="cerebro-droit cerebro-droit-lecture" aria-hidden="true">{{ 'C'|trans }}</span> {{ 'consultation'|trans }} ·
+    <span class="cerebro-droit cerebro-droit-partiel" aria-hidden="true">±</span> {{ 'droits différents selon les pages (détail au survol)'|trans }} ·
+    {{ 'vide : aucun accès (rubrique masquée).'|trans }} {{ 'Un compte cumule les droits de tous ses groupes.'|trans }}
+  </p>
+{% endblock %}
+
+{% block table %}
+<table class="table table-sm table-bordered align-middle cerebro-matrice" id="dataTable" width="100%">
+  <thead>
+    {# Blocs du menu latéral au-dessus des rubriques #}
+    {% set blocs = {} %}
+    {% for rubrique in outil_rubriques() %}{% set blocs = blocs|merge({(rubrique.bloc): (blocs[rubrique.bloc] ?? 0) + 1}) %}{% endfor %}
+    <tr>
+      <th rowspan="2">{{ 'Groupe'|trans }}</th>
+      <th rowspan="2" class="text-center">{{ 'Comptes'|trans }}</th>
+      {% for bloc, nombre in blocs %}
+        <th colspan="{{ nombre }}" class="text-center cerebro-matrice-bloc">{{ bloc }}</th>
+      {% endfor %}
+      <th rowspan="2" class="text-end">{{ 'Actions'|trans }}</th>
+    </tr>
+    <tr>
+      {% for rubrique in outil_rubriques() %}
+        <th class="text-center cerebro-matrice-outil" title="{{ rubrique.libelle }}"><i class="fas fa-fw {{ rubrique.icone }}"></i><span class="visually-hidden">{{ rubrique.libelle }}</span></th>
+      {% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+  {% for groupe in groupes %}
+    <tr>
+      <td>
+        <strong>{{ groupe.nom }}</strong>
+        {% if groupe.defautAd %}<span class="badge text-bg-warning ms-1" title="{{ 'Les nouveaux comptes AD sont placés dans ce groupe'|trans }}">{{ 'défaut AD'|trans }}</span>{% endif %}
+        {% if groupe.description %}<div class="small text-body-secondary">{{ groupe.description }}</div>{% endif %}
+      </td>
+      <td class="text-center" title="{{ groupe.comptes|map(c => c.identifiant)|join(', ') }}">{{ groupe.comptes|length }}</td>
+      {% for rubrique in outil_rubriques() %}
+        {% set niveaux = rubrique.pages|map(p => groupe.droit(p) ?? 'aucun') %}
+        {% set detail = rubrique.pages|map(p => outil_libelle(p) ~ ' : ' ~ (({'modification': 'modification', 'lecture': 'consultation'}[groupe.droit(p) ?? ''] ?? 'aucun')|trans))|join(' · ') %}
+        <td class="text-center" title="{{ rubrique.libelle }} — {{ detail }}">
+          {% if niveaux|filter(n => n != niveaux|first) is not empty %}<span class="cerebro-droit cerebro-droit-partiel">±</span>
+          {% elseif niveaux|first == 'modification' %}<span class="cerebro-droit cerebro-droit-modification">{{ 'M'|trans }}</span>
+          {% elseif niveaux|first == 'lecture' %}<span class="cerebro-droit cerebro-droit-lecture">{{ 'C'|trans }}</span>{% endif %}
+        </td>
+      {% endfor %}
+      <td class="text-end text-nowrap">
+        <a href="{{ path('acces_groupe_edit', {id: groupe.id}) }}" class="btn btn-primary btn-icon-split btn-sm" title="{{ 'Modifier'|trans }}"><span class="icon text-white-50"><i class="fas fa-edit"></i></span></a>
+        <form method="post" action="{{ path('acces_groupe_delete', {id: groupe.id}) }}" class="d-inline">
+          <input type="hidden" name="_token" value="{{ csrf_token('supprimer_groupe' ~ groupe.id) }}">
+          <button class="btn btn-danger btn-icon-split btn-sm" title="{{ 'Supprimer'|trans }}" data-confirm="{{ 'Supprimer le groupe %nom% ? Ses %nombre% compte(s) perdront ses droits.'|trans({'%nom%': groupe.nom, '%nombre%': groupe.comptes|length}) }}"><span class="icon text-white-50"><i class="fas fa-trash-alt"></i></span></button>
+        </form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
+
+{% block datatable_options %}{ordering: false, paging: false, responsive: false}{% endblock %}

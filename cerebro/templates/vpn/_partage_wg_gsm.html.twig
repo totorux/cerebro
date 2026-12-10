@@ -1,0 +1,39 @@
+{#
+  Bouton "Lien de partage" WG GSM, à placer dans la colonne des fichiers,
+  juste après le bouton "WG GSM" (QR code), dans la même condition que lui :
+
+     {% include 'vpn/_partage_wg_gsm.html.twig' with {'vpn': vpn} %}
+
+  Le bouton est toujours disponible : chaque clic crée un nouveau lien
+  et révoque le précédent s'il n'a pas encore été consulté.
+  L'état du dernier lien est affiché en petit à droite du bouton (et en infobulle).
+#}
+{% set partage = wg_partage_dernier(vpn) %}
+
+{% if partage is null %}
+    {% set statut_icone = '' %}
+    {% set statut_texte = 'Aucun lien envoyé'|trans %}
+{% elseif partage.dateUtilisation %}
+    {% set statut_icone = '<i class="fas fa-check text-success"></i>' %}
+    {% set statut_texte = 'Consulté le %date%'|trans({'%date%': partage.dateUtilisation|date('d/m/Y H:i')}) %}
+{% elseif partage.dateRevocation %}
+    {% set statut_icone = '<i class="fas fa-ban text-danger"></i>' %}
+    {% set statut_texte = 'Révoqué le %date%'|trans({'%date%': partage.dateRevocation|date('d/m/Y H:i')}) %}
+{% else %}
+    {% set statut_icone = '<i class="fas fa-hourglass-half text-warning"></i>' %}
+    {% set statut_texte = 'Créé le %date%, non consulté'|trans({'%date%': partage.dateCreation|date('d/m/Y H:i')}) %}
+{% endif %}
+
+<span class="vpn-partage">
+    {# <button> et non <a href="#"> : aucune fausse URL au survol, le lien est créé au clic (AJAX) #}
+    <button type="button" class="btn btn-outline-secondary btn-sm"
+       data-partage-wg
+       data-partage-url="{{ path('partage_wg_gsm', {'id': vpn.id}) }}"
+       data-partage-token="{{ csrf_token('partage_wg_gsm' ~ vpn.id) }}"
+       data-partage-nom="{{ vpn.IdUtilisateurs.nom }}"
+       data-partage-existe="{{ partage and partage.estUtilisable ? '1' : '0' }}"
+       title="{{ 'Lien de partage à usage unique du QR code WG GSM — %statut_texte%'|trans({'%statut_texte%': statut_texte}) }}">
+        <i class="fas fa-fw {{ partage ? 'fa-redo' : 'fa-link' }}"></i><span>{{ partage ? 'Recréer le lien (WG-GSM)'|trans : 'Lien de partage (WG-GSM)'|trans }}</span>
+    </button>
+    <small class="vpn-partage-statut" data-partage-statut>{{ statut_icone|raw }} {{ statut_texte }}</small>
+</span>

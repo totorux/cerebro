@@ -1,0 +1,17 @@
+{# Formulaire du modèle d'imprimante : référence, système des pilotes, puis les boutons
+   EN: printer model form: reference, drivers' system, then the buttons #}
+{{ form_start(form) }}
+<div class="mb-3">
+  {{ form_label(form.Ref) }}
+  <div class="form-text mt-0 mb-1">
+    {{ '- La marque, indiquée comme suit : X -> Xerox, H -> HP, B -> Brother, D -> Develop, E -> Epson'|trans }}<br>
+    {{ '- Puis mettre un « _ » pour la séparer de la référence'|trans }}
+  </div>
+  {{ form_widget(form.Ref) }}
+  {{ form_errors(form.Ref) }}
+</div>
+{{ form_row(form.Os) }}
+<div class="d-flex flex-wrap gap-2 mt-3">
+{{ form_widget(form.save) }} {{ form_widget(form.saveAndAdd) }}
+</div>
+{{ form_end(form) }}

@@ -1,0 +1,9 @@
+Package: cerebro-cli
+Version: 86
+Section: base
+Priority: optional
+Architecture: all
+Depends: bash, autofs, incron, wget, gpgv
+Recommends: cerebro-keyring
+Maintainer: Benoit <benoit.schneider@gmail.com>
+Description: Cerebro desktop cli

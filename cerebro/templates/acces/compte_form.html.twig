@@ -1,0 +1,71 @@
+{% extends 'base.html.twig' %}
+
+{% block titre_barre %}<h1 class="m-0">{{ creation ? 'Nouveau compte'|trans : 'Compte %identifiant%'|trans({'%identifiant%': compte.identifiant}) }}</h1>{% endblock %}
+
+{% block title %}CEREBRO : {{ creation ? 'nouveau compte'|trans : 'compte %identifiant%'|trans({'%identifiant%': compte.identifiant}) }}{% endblock %}
+
+{% block body %}
+<div class="card card-outline card-primary shadow-sm" style="max-width: 860px">
+  <div class="card-header d-flex align-items-center gap-2">
+    <h3 class="card-title fw-bold text-primary mb-0 me-auto d-lg-none">
+      {{ creation ? 'Nouveau compte'|trans : 'Compte %identifiant%'|trans({'%identifiant%': compte.identifiant}) }}
+    </h3>
+    <a href="{{ path('acces_compte_index') }}" class="btn btn-secondary btn-sm ms-auto"><i class="fas fa-list me-1"></i>{{ 'Liste'|trans }}</a>
+  </div>
+  <div class="card-body">
+    {{ form_start(form) }}
+      {{ form_errors(form) }}
+      <div class="row g-3">
+        <div class="col-md-6">{{ form_row(form.identifiant) }}</div>
+        <div class="col-md-6">{{ form_row(form.nom) }}</div>
+        <div class="col-md-6">{{ form_row(form.source) }}</div>
+        <div class="col-md-6">
+          {{ form_row(form.actif) }}
+          {% if form.superAdmin is defined %}{{ form_row(form.superAdmin) }}{% endif %}
+        </div>
+        <div class="col-12">
+          {{ form_label(form.groupes) }}
+          <div class="border rounded p-2 cerebro-acces-groupes">
+            {% for case in form.groupes %}{{ form_row(case) }}{% else %}<span class="text-body-secondary small">{{ 'Aucun groupe : créez-en un dans « Groupes et droits ».'|trans }}</span>{% endfor %}
+          </div>
+          {{ form_errors(form.groupes) }}
+        </div>
+        {% if creation or compte.local %}
+        <div class="col-md-6">{{ form_row(form.nouveauMotDePasse.first) }}</div>
+        <div class="col-md-6">{{ form_row(form.nouveauMotDePasse.second) }}</div>
+        {% else %}
+          {% do form.nouveauMotDePasse.setRendered() %}
+        {% endif %}
+      </div>
+      {% if not creation %}
+        <p class="text-body-secondary small mt-3 mb-0">
+          {{ 'Créé le %date%'|trans({'%date%': compte.creeLe|date('d/m/Y H:i')}) }} ·
+          {{ 'dernière connexion : %date%'|trans({'%date%': compte.derniereConnexion ? compte.derniereConnexion|date('d/m/Y H:i') : 'jamais'|trans}) }}
+        </p>
+      {% endif %}
+      <div class="mt-3">
+        <button class="btn btn-success"><i class="fas fa-save me-1"></i>{{ 'Enregistrer'|trans }}</button>
+      </div>
+    {{ form_end(form) }}
+  </div>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+{% if creation %}
+<script>
+  // Mot de passe demandé seulement pour un compte local
+  (function () {
+    var nom = '{{ form.source.vars.full_name }}';
+    var champs = document.querySelectorAll('[id^="{{ form.nouveauMotDePasse.vars.id }}_"]');
+    function maj() {
+      var choix = document.querySelector('input[name="' + nom + '"]:checked');
+      var local = !choix || choix.value === 'local';
+      champs.forEach(function (c) { var bloc = c.closest('.col-md-6'); if (bloc) { bloc.classList.toggle('d-none', !local); } });
+    }
+    document.querySelectorAll('input[name="' + nom + '"]').forEach(function (r) { r.addEventListener('change', maj); });
+    maj();
+  })();
+</script>
+{% endif %}
+{% endblock %}

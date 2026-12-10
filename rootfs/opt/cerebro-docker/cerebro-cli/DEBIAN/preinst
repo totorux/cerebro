@@ -1,0 +1,92 @@
+#!/bin/bash
+# dpkg order during an upgrade:
+#   preinst (new) -> prerm (old) -> postrm (old) -> postinst (new)
+# The postrm of previous versions only tells an upgrade from a removal
+# through /tmp/outils-cerebro_cli.update. This file is lost on reboot:
+# the old postrm then assumed a removal and deleted the policy-run PAM
+# line and the /usr/bin links. It is recreated here, before the old
+# postrm runs.
+# Retire les lignes PAM des clés U2F (module token) et rétablit le saut de pam_unix. Les anciens remove-token.sh ne le
+# faisaient pas (sed invalide) : sans le lien /etc/security/u2f, la ligne « auth required pam_exec.so » bloquerait
+# toutes les connexions. EN: removes the U2F PAM lines (token module) and restores the pam_unix jump.
+pam_u2f_cleanup(){
+	local ca=/etc/pam.d/common-auth log=/var/log/cerebro-cli.log d=`date +%d-%m-%y" à "%Hh%M`
+	[ -e $ca ] || return 0
+	grep -qE 'pam_exec\.so[[:space:]]+/etc/security/u2f|pam_u2f\.so|pam_unix\.so.*success=9' $ca || return 0
+	cp -a $ca $ca.cerebro-token.bkp
+	sed -i '\%pam_exec\.so[[:space:]]*/etc/security/u2f%d' $ca
+	sed -i '/pam_u2f\.so/d' $ca
+	local unix_ln deny_ln
+	unix_ln=`grep -n 'pam_unix\.so' $ca | grep 'success=9' | head -n 1 | cut -d: -f1`
+	if [ -n "$unix_ln" ]
+	then
+		# Saut = nombre de RÈGLES jusqu'à pam_deny inclus (les commentaires ne comptent pas pour PAM)
+		# EN: jump = number of RULES up to pam_deny included (comments do not count for PAM)
+		deny_ln=`awk -v s=$unix_ln 'NR>s && /^[[:space:]]*[^#[:space:]]/ { n++; if ($0 ~ /pam_deny\.so/) { print n; exit } }' $ca`
+		if [ -n "$deny_ln" ]
+		then
+			sed -i "${unix_ln}s%.*%auth\t[success=$deny_ln default=ignore]\tpam_unix.so nullok%" $ca
+			echo "$d - PAM : pam_unix restored (success=$deny_ln)" >> $log
+		else
+			# Sans pam_deny on ne devine pas : on remet le fichier d'origine / no pam_deny: restore the original file
+			# et /etc/security/u2f devient un script neutre (le lien vers le module va disparaître)
+			# EN: and /etc/security/u2f becomes a no-op script (the link to the module is about to disappear)
+			cp -a $ca.cerebro-token.bkp $ca
+			rm -f /etc/security/u2f
+			printf '#!/bin/sh\n# cerebro-cli : module token retiré, lignes PAM à vérifier\nexit 0\n' > /etc/security/u2f
+			chmod 755 /etc/security/u2f
+			echo "$d - WARNING PAM : no pam_deny after pam_unix, U2F lines kept with a no-op /etc/security/u2f, manual check needed" >> $log
+			return 1
+		fi
+	fi
+	rm -f /etc/security/u2f
+	echo "$d - PAM : U2F lines removed (backup $ca.cerebro-token.bkp)" >> $log
+}
+
+case "$1" in
+	upgrade|install)
+		if [ -e /etc/security/policy-run ]
+		then
+			touch /tmp/outils-cerebro_cli.update
+		fi
+		# Paquet construit par Cerebro avec une partie des modules : les modules absents de cette version sont
+		# désactivés AVANT que dpkg ne retire leurs fichiers (leur script remove-*.sh est encore présent ici).
+		# EN: package built by Cerebro with part of the modules: modules missing from this version are disabled
+		#     BEFORE dpkg removes their files (their remove-*.sh script is still there at this point).
+		modules_inclus="@@MODULES@@"
+		inst=/cerebro_cli/cli/policy-installer
+		if [ "$1" = "upgrade" ] && [ -n "$modules_inclus" ] && [ "${modules_inclus#@@}" = "$modules_inclus" ] && [ -d "$inst" ]
+		then
+			for d in "$inst"/*-management
+			do
+				[ -d "$d" ] || continue
+				m=`basename "$d" -management`
+				case " $modules_inclus " in
+					*" $m "*) continue ;;
+				esac
+				echo "`date +%d-%m-%y" à "%Hh%M` - Module $m not in this cerebro-cli version: disabled" >> /var/log/cerebro-cli.log
+				if [ "$m" = "token" ]
+				then
+					# Pas l'ancien remove-token.sh (il supprime le lien sans nettoyer PAM) / not the old remove-token.sh
+					pam_u2f_cleanup || true
+					rm -rf /cerebro_cli/tmp/token
+				elif [ -e "$d/remove-$m.sh" ] && [ -e /cerebro_cli/cli/cerebro-config ]
+				then
+					/bin/bash "$d/remove-$m.sh" >> /var/log/cerebro-cli.log 2>&1 || true
+				fi
+				# Nettoyage complet, même si le script du module est incomplet / Full cleanup even if the module script is incomplete
+				rm -f "/cerebro_cli/cli/policy-admin/admin-$m.sh" "/cerebro_cli/cli/policy-user/login-$m.sh"
+				for l in /usr/bin/cerebro_* /cerebro_cli/bin/*
+				do
+					if [ -L "$l" ]
+					then
+						case "`readlink "$l"`" in
+							"$d"/*) rm -f "$l" ;;
+						esac
+					fi
+				done
+			done
+		fi
+	;;
+esac
+exit 0

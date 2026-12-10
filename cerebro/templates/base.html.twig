@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="{{ app.request.locale }}" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  {% block meta %}{% endblock %}
+  <title>{% block title %}CEREBRO : {{ 'gestion des postes de travail'|trans }}{% endblock %}</title>
+  <link rel="icon" href="{{ asset('assets/favicon.ico') }}" sizes="any">
+  <link rel="icon" href="{{ asset('assets/cerebro/img/cerebro-icone.svg') }}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{{ asset('assets/apple-touch-icon.png') }}">
+
+  {# Toutes les bibliothèques sont locales (public/assets/vendor) : aucun appel à un CDN #}
+  <link rel="stylesheet" href="{{ asset('assets/vendor/source-sans-3/source-sans-3.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/vendor/overlayscrollbars/overlayscrollbars.min.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/vendor/fontawesome/css/all.min.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/vendor/adminlte/css/adminlte.min.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/vendor/select2/css/select2.min.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/vendor/select2/css/select2-bootstrap-5-theme.min.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/cerebro/cerebro.css') }}">
+  <link rel="stylesheet" href="{{ asset('css/recherche-globale.css') }}">
+  {% block stylesheets %}{% endblock %}
+  {# jQuery dans l'en-tête : des formulaires contiennent des scripts en ligne qui l'utilisent.
+     Chargé avant Bootstrap, qui fournit alors aussi ses composants en version jQuery ($().modal...). #}
+  <script src="{{ asset('assets/vendor/jquery/jquery.min.js') }}"></script>
+</head>
+<body class="layout-fixed sidebar-expand-lg bg-body-tertiary">
+<div class="app-wrapper">
+
+  {# ---------------------------------------------------------------- Bandeau #}
+  <nav class="app-header navbar navbar-expand bg-body">
+    <div class="container-fluid">
+      <ul class="navbar-nav">
+        <li class="nav-item">
+          <a class="nav-link" data-lte-toggle="sidebar" href="#" role="button" title="{{ 'Afficher / masquer le menu'|trans }}">
+            <i class="bi bi-list"></i>
+          </a>
+        </li>
+      </ul>
+
+      {% if app.user %}
+      {# Sans source externe (annuaire ni base externe), pas d'import / Without external source, no import #}
+      {% if is_granted('OUTIL_MODIFICATION', 'import.ad') and import_disponible() %}
+      <div class="d-flex align-items-center gap-2 ms-2">
+        <a href="{{ path('import') }}"
+           data-confirm="{{ 'Êtes-vous sûr de vouloir importer la configuration de l\'AD ?'|trans }}"
+           class="btn btn-warning btn-sm" title="{{ 'Importer les groupes, utilisateurs et postes de l\'annuaire'|trans }}">
+          <i class="fas fa-exclamation-triangle me-1"></i>{{ 'Import AD'|trans }}
+        </a>
+      </div>
+      {% endif %}
+
+      {# Recherche globale #}
+      <form method="get" class="recherche-globale ms-3 d-none d-md-block" role="search"
+            action="{{ path('recherche_globale') }}"
+            data-suggestions="{{ path('recherche_suggestions') }}">
+        <div class="input-group input-group-sm">
+          <input type="search" name="q" class="form-control recherche-globale-champ"
+                 placeholder="{{ 'Rechercher partout…'|trans }}  ( / )" aria-label="{{ 'Recherche globale'|trans }}"
+                 value="{{ app.request.attributes.get('_route') == 'recherche_globale' ? app.request.query.get('q') : '' }}"
+                 autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list"
+                 aria-expanded="false" aria-controls="recherche-globale-liste">
+          <button class="btn btn-outline-secondary" type="submit" title="{{ 'Rechercher'|trans }}"><i class="fas fa-search fa-fw"></i></button>
+        </div>
+        <div class="recherche-globale-menu" id="recherche-globale-liste" role="listbox" hidden></div>
+      </form>
+      {% endif %}
+
+      {# Titre de la page dans la barre du haut (gain de place), masqué sur petit écran #}
+      {% set titre_barre = block('titre_barre') is defined ? block('titre_barre') : '' %}
+      {% if titre_barre|trim is not empty %}
+      <div class="cerebro-titre-barre d-none d-lg-flex align-items-baseline ms-4 text-truncate">
+        {{ titre_barre|raw }}
+      </div>
+      {% endif %}
+
+      <ul class="navbar-nav ms-auto align-items-center">
+        {# Langue de l'interface (mémorisée dans le compte) #}
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle text-uppercase small fw-semibold d-flex align-items-center" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false" title="{{ 'Langue'|trans }} : {{ cerebro_langues.disponibles[app.request.locale] ?? app.request.locale }}">
+            <img src="{{ asset('assets/cerebro/img/drapeaux/' ~ app.request.locale ~ '.svg') }}" class="cerebro-drapeau me-1" alt="">{{ app.request.locale }}
+          </a>
+          <ul class="dropdown-menu dropdown-menu-end">
+            {% for code, nom in cerebro_langues.disponibles %}
+              <li><a class="dropdown-item{{ code == app.request.locale ? ' active' }}" href="{{ path('changer_langue', {langue: code}) }}" lang="{{ code }}"><img src="{{ asset('assets/cerebro/img/drapeaux/' ~ code ~ '.svg') }}" class="cerebro-drapeau me-2" alt="">{{ nom }}</a></li>
+            {% endfor %}
+          </ul>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="#" data-lte-toggle="fullscreen" title="{{ 'Plein écran'|trans }}">
+            <i data-lte-icon="maximize" class="bi bi-arrows-fullscreen"></i>
+            <i data-lte-icon="minimize" class="bi bi-fullscreen-exit" style="display: none"></i>
+          </a>
+        </li>
+        {% if app.user %}
+        {% if app.user.local ?? false %}
+        <li class="nav-item">
+          <a class="nav-link" href="{{ path('mon_compte_mot_de_passe') }}" title="{{ 'Changer mon mot de passe'|trans }}">
+            <i class="fas fa-key"></i>
+          </a>
+        </li>
+        {% endif %}
+        <li class="nav-item ms-2">
+          <a href="{{ path('app_logout') }}" class="btn btn-outline-danger btn-sm" title="{{ 'Se déconnecter'|trans }} ({{ app.user.nomAffiche ?? app.user.userIdentifier }})">
+            <i class="fas fa-user-alt-slash me-1"></i>{{ app.user.userIdentifier }}
+          </a>
+        </li>
+        {% endif %}
+      </ul>
+    </div>
+  </nav>
+
+  {# ----------------------------------------------------------- Menu latéral #}
+  <aside class="app-sidebar cerebro-sidebar shadow" data-bs-theme="dark">
+    <div class="sidebar-brand">
+      <a href="{{ path('accueil') }}" class="brand-link">
+        <img src="{{ asset('assets/cerebro/img/cerebro-icone.svg') }}" alt="" class="brand-image cerebro-brand-icon">
+        <span class="brand-text fw-semibold">Cerebro</span>
+      </a>
+    </div>
+    <div class="sidebar-wrapper">
+      <nav class="mt-2">
+        {% include '_menu.html.twig' %}
+      </nav>
+    </div>
+    {# Pied du menu : lien « À propos » (version en info-bulle) / Menu footer: About link (version in tooltip) #}
+    <div class="cerebro-sidebar-pied">
+      <a href="{{ path('a_propos') }}" class="cerebro-sidebar-pied-lien" title="Cerebro {{ cerebro_version.version }} · {{ cerebro_version.licenceCourte }}">
+        <i class="fas fa-info-circle cerebro-sidebar-pied-icone"></i>
+        <span class="cerebro-sidebar-pied-texte">{{ 'À propos'|trans }}</span>
+      </a>
+    </div>
+  </aside>
+
+  {# -------------------------------------------------------------- Contenu #}
+  <main class="app-main">
+    {% set titre_page = block('titre_page') is defined ? block('titre_page') : '' %}
+    {% if titre_page|trim is not empty %}
+    <div class="app-content-header">
+      <div class="container-fluid">
+        {{ titre_page|raw }}
+      </div>
+    </div>
+    {% endif %}
+    <div class="app-content">
+      <div class="container-fluid">
+        {% for type, messages in app.flashes %}
+          {% for message in messages %}
+            <div class="alert alert-{{ type == 'error' ? 'danger' : type }} alert-dismissible fade show" role="alert">
+              {{ message|trans }}
+              <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="{{ 'Fermer'|trans }}"></button>
+            </div>
+          {% endfor %}
+        {% endfor %}
+        {% block body %}{% endblock %}
+        {% block bas %}{% endblock %}
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="{{ asset('assets/vendor/overlayscrollbars/overlayscrollbars.browser.es6.min.js') }}"></script>
+<script src="{{ asset('assets/vendor/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
+<script src="{{ asset('assets/vendor/adminlte/js/adminlte.min.js') }}"></script>
+<script src="{{ asset('assets/vendor/select2/js/select2.full.min.js') }}"></script>
+{% if app.request.locale == 'fr' %}<script src="{{ asset('assets/vendor/select2/js/fr.js') }}"></script>{% endif %}
+{# Langue de l'interface pour les scripts (Select2, DataTables, messages) #}
+<script>window.CEREBRO_LANGUE = {{ app.request.locale|json_encode|raw }};</script>
+{% if app.user %}
+{# Droits de l'utilisateur : cerebro.js masque les liens et formulaires de modification non autorisés #}
+<script>window.CEREBRO_DROITS = {{ cerebro_droits_js() }};</script>
+{% endif %}
+<script src="{{ asset('assets/cerebro/cerebro.js') }}"></script>
+<script src="{{ asset('js/recherche-globale.js') }}" defer></script>
+{% block javascripts %}{% endblock %}
+</body>
+</html>

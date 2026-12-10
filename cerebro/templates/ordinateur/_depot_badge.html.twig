@@ -1,0 +1,30 @@
+{#
+  Dépôt signalé par le poste (cerebro-cli) : badge du type, détails dans une bulle au survol.
+  EN: repository reported by the computer: type badge, details in a hover bubble.
+  Variable : ordinateur
+#}
+{% set type = ordinateur.RepoType|default('')|lower %}
+{% set famille = type starts with 'stable' ? 'stable' : (type starts with 'testing' ? 'testing' : (type starts with 'officiel' ? 'officiel' : (type starts with 'proxy' ? 'proxy' : (type ? 'autre' : 'aucun')))) %}
+{% set ancien = ordinateur.RepoDate is null or ordinateur.RepoDate < date('-7 days') %}
+{% if famille == 'aucun' %}
+  <span class="text-body-secondary" data-cerebro-bulle tabindex="0"
+        title="{{ 'Non remonté (cerebro-cli à mettre à jour)'|trans|e('html_attr') }}">—</span>
+{% else %}
+  {% set bulle %}
+    {%- if ordinateur.RepoDepot -%}<b>{{ 'Dépôt utilisé :'|trans }}</b> {{ ordinateur.RepoDepot }}<br>{%- endif -%}
+    {%- if ordinateur.RepoMode -%}
+      <b>{{ 'Site détecté :'|trans }}</b> {{ ordinateur.RepoSite ?: 'aucun'|trans }}<br>
+      <b>{{ 'Mode du paquet :'|trans }}</b> {{ (ordinateur.RepoMode == 'unique' ? 'dépôt unique' : 'plusieurs dépôts')|trans }}<br>
+    {%- endif -%}
+    {%- if ordinateur.RepoDate -%}
+      {{ (ancien ? 'Signalement ancien (%date%)' : 'Signalé le %date%')|trans({'%date%': ordinateur.RepoDate|date('d/m/Y H:i')}) }}
+    {%- else -%}
+      {{ 'Signalement ancien (date inconnue) : cerebro-cli à mettre à jour'|trans }}
+    {%- endif -%}
+  {% endset %}
+  <span class="badge rounded-pill cerebro-depot cerebro-depot-{{ famille }}{{ ancien ? ' cerebro-depot-ancien' }}"
+        data-cerebro-bulle tabindex="0" title="{{ bulle|trim|e('html_attr') }}">
+    {%- if ancien %}<i class="far fa-clock me-1" aria-hidden="true"></i>{% endif -%}
+    {{ ordinateur.RepoType }}
+  </span>
+{% endif %}

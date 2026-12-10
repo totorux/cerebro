@@ -1,0 +1,503 @@
+#!/bin/bash
+
+##############################################################################
+#                                                                            #
+# Description : Script de connexion RDP sur les différents serveurs          #
+# OS          : Linux                                                        #
+# Licence     : GPLv3                                                        #
+# Version     : 0.0.9                                                        #
+# Author      : Schneider Benoit <bschneider CHEZ maestria.fr>               #
+#                                                                            #
+##############################################################################
+
+# Variables
+
+script_name="RDP_Cerebro - connexion_rdp_cerebro"
+source "/cerebro_cli/cli/cerebro-config"
+cerebro_cli_folder="/cerebro_cli"
+status_file="$cerebro_cli_folder/tmp/cerebro_statut"
+repo_srv=$cerebro_server_url
+utilisateur=`whoami`
+url_serveur="$repo_srv/visu/srv_tse"
+url="$repo_srv/visu/tse/$utilisateur"
+dossier_conf="/cerebro/tmp/tse"
+conf_utilisateur="$dossier_conf/conf_utilisateur.conf"
+ubver=`lsb_release -r | awk '{ print $ 2}'`
+logfile="/cerebro/tmp/tse/RDP_Cerebro.log"
+tokenid=`opensc-tool --list-readers | sed '/Yubico/d' | grep Yes | awk -F '             ' '{ print $2 }' | awk '{ print $1 }'`
+
+# Binaire FreeRDP : xfreerdp3 (FreeRDP 3, Debian 13 / Ubuntu 24.04+) si présent, sinon xfreerdp
+if command -v xfreerdp3 >/dev/null 2>&1
+then
+	FREERDP="xfreerdp3"
+else
+	FREERDP="xfreerdp"
+fi
+
+# Options xfreerdp communes à tous les serveurs
+XFREERDP_OPTS_COMMUNES="-themes +compression -wallpaper -aero -menu-anims -window-drag +heartbeat +auto-reconnect /clipboard /bpp:16"
+
+# Fonctions
+
+affichetitre () {
+	cadre=""
+	nbd=$((${#1}+4))
+	i=0
+	while [ $i -lt $nbd ]
+	do
+		i=$(($i+1))
+		cadre="#$cadre"
+	done
+	echo ""
+	echo $cadre
+	echo "# $1 #"
+	echo $cadre
+	echo ""
+}
+
+affiche () {
+	echo ""
+	echo "- $1 -"
+	echo ""
+}
+
+loginfo () {
+	echo "`date +%d-%m-%y" à "%H-%M`- $script_name: $1"
+	echo "`date +%d-%m-%y" à "%H-%M`- $script_name: $1" >> $logfile
+}
+
+afficheinfo () {
+	echo ""
+	echo "#######################################"
+	echo ""
+	echo "INFO: $1, faire entrée pour continuer"
+	echo ""
+	read
+}
+
+aide () {
+	affichetitre "Aide d'utilisation"
+	echo ""
+	echo "- En premier lieu indiquer le ou les serveurs sur lequel peuve se connecter l'utilisateur ($listesrv ...)
+	"
+	echo
+	echo "Faire entrée pour continuer"
+	echo ""
+	read
+}
+
+contains() {
+    [[ " $1 " =~ " $2 " ]] && return 0  || return 1
+}
+
+log () {
+	echo "" >> $logfile
+	echo "`date +%d-%m-%y" à "%H-%M` $script_name : $1 - Utilisateur: $utilisateur"
+	echo "`date +%d-%m-%y" à "%H-%M` $script_name : $1 - Utilisateur: $utilisateur" >> $logfile
+	echo "" >> $logfile
+}
+
+# Connexion via rdesktop
+# Les options propres au serveur (-d domaine, -s programme, -r scard...) sont passées en paramètres.
+# rdesktop n'a pas d'option pour ignorer les certificats : on retire de known_certs
+# l'entrée de ce serveur (elle change à chaque renouvellement côté Windows), puis
+# "yes yes" répond oui à toutes les questions de confiance.
+# Les entrées des autres serveurs sont conservées.
+connexion_rdesktop () {
+	if ! command -v rdesktop >/dev/null 2>&1
+	then
+		kdialog --sorry "Application rdesktop non trouvée : apt-get install rdesktop"
+		loginfo "Application rdesktop non trouvée : apt-get install rdesktop"
+		return 1
+	fi
+	fichier_certs="$HOME/.local/share/rdesktop/certs/known_certs"
+	if [ -f "$fichier_certs" ] && grep -qF "|$serveur_adresse|" "$fichier_certs"
+	then
+		loginfo "Suppression du certificat mémorisé pour $serveur_adresse"
+		grep -vF "|$serveur_adresse|" "$fichier_certs" > "$fichier_certs.tmp"
+		mv "$fichier_certs.tmp" "$fichier_certs"
+	fi
+	loginfo "Commande _ $serveur : yes yes | rdesktop -g $resolution -P -N -z -x l -r sound:off -u $utilisateur -p XXXXXXXXXX $* $serveur_adresse:3389"
+	yes yes | rdesktop -g "$resolution" -P -N -z -x l -r sound:off \
+		-u "$utilisateur" -p "$mot_de_passe" "$@" "$serveur_adresse:3389" >> "$logfile" 2>&1
+}
+
+# Connexion via xfreerdp
+# Les options propres au serveur (/admin, /sec:tls, /gfx:rfx...) sont passées en paramètres.
+# < /dev/null : si une question est posée malgré /cert:ignore, échec immédiat (visible
+# dans le log) au lieu d'un blocage silencieux.
+connexion_xfreerdp () {
+	if ! command -v "$FREERDP" >/dev/null 2>&1
+	then
+		kdialog --sorry "Application xfreerdp non trouvée : apt-get install freerdp3-x11 (ou freerdp2-x11)"
+		loginfo "Application xfreerdp non trouvée : apt-get install freerdp3-x11 (ou freerdp2-x11)"
+		return 1
+	fi
+	opts_sc=()
+	if [ -n "$tokenid" ]
+	then
+		opts_sc=("/smartcard:$tokenid")
+	fi
+	loginfo "Commande _ $serveur : $FREERDP /cert:ignore /u:$utilisateur /p:XXXXXXXXXX /d:$domaine /v:$serveur_adresse /size:$resolution /t:$serveur $XFREERDP_OPTS_COMMUNES ${opts_sc[*]} $*"
+	$FREERDP /cert:ignore /u:"$utilisateur" /p:"$mot_de_passe" /d:"$domaine" /v:"$serveur_adresse" \
+		/size:"$resolution" /t:"$serveur" $XFREERDP_OPTS_COMMUNES "${opts_sc[@]}" "$@" \
+		< /dev/null >> "$logfile" 2>&1
+}
+
+recuperation_configuration() {
+	affichetitre "recuperation_configuration"
+	log "Recuperation configuration : accés"
+	# On ne touche à la configuration que si le téléchargement a réussi,
+	# sinon la liste des serveurs de l'utilisateur serait vidée
+	if wget -O /tmp/rdp_$utilisateur.cfg $url --user="$visulogin" --password="$visupwd" --ca-certificate=$cert
+	then
+		cat /tmp/rdp_$utilisateur.cfg | grep $utilisateur | sed '/^$/d'
+		cat /tmp/rdp_$utilisateur.cfg | sort | uniq | awk -F '%#%' '{ print $2 }' | tr '[:lower:]' '[:upper:]' | tr '\n' '  '| sed 's/.$//' > $conf_utilisateur
+		util_srv_list=`cat $conf_utilisateur`
+	else
+		loginfo "Echec récupération configuration utilisateur, conservation de l'existante"
+	fi
+	rm -f /tmp/rdp_$utilisateur.cfg
+}
+
+recuperation_configuration_general() {
+	affichetitre "recuperation_configuration_general"
+	log "Recuperation configuration : correspondance serveur et nom"
+	# Mise à jour de la correspondance serveur et nom
+	rm -f /tmp/srv_tse.tmp
+	wget -O /tmp/srv_tse $url_serveur --user="$visulogin" --password="$visupwd" --ca-certificate=$cert && cat /tmp/srv_tse | sed '/^$/d' | sort | uniq > /tmp/srv_tse.tmp
+	rm -f /tmp/srv_tse
+	loginfo "Vérification List SRV"
+	if [ -e /tmp/srv_tse.tmp ]
+	then
+		if [ ! -e $dossier_conf/srv_tse ]
+		then
+			mv /tmp/srv_tse.tmp $dossier_conf/srv_tse
+		else
+			sha_in=`sha256sum /tmp/srv_tse.tmp | awk '{ print $1 }'`
+			sha_sys=`sha256sum $dossier_conf/srv_tse | awk '{ print $1 }'`
+			if [ "$sha_in" != "$sha_sys" ]
+			then
+				loginfo "MAJ List SRV"
+				mv $dossier_conf/srv_tse $dossier_conf/srv_tse.old
+				mv /tmp/srv_tse.tmp $dossier_conf/srv_tse
+			fi
+		fi
+		chmod 777 $dossier_conf/srv_tse
+		rm -f /tmp/srv_tse.tmp
+	else
+		loginfo "Echec récupération List SRV, conservation de l'existante"
+	fi
+	# Fin mise à jour de la correspondance serveur et nom
+}
+
+# Script
+	log "Debut"
+	if [ ! -e $dossier_conf ]
+	then
+		loginfo "Configuration"
+		mkdir -p $dossier_conf
+		chmod -R 777 $dossier_conf
+	fi
+
+	if [ ! -s "$conf_utilisateur" ]
+	then
+		affichetitre "Pas de serveur trouvé, récupération"
+	else
+		affichetitre "Recherche de MAJ"
+	fi
+	if [ "`fping -t 500 $cerebrosrv | awk '{ print $NF }'`" == "alive" ]
+	then
+		log "Serveur $cerebrosrv joignable"
+		recuperation_configuration_general
+		recuperation_configuration
+	else
+		log "Serveur $cerebrosrv NON joignable"
+	fi
+
+	if [ -e "$conf_utilisateur" ]
+	then
+		listesrv="`cat $conf_utilisateur`"
+		nb_srv=`echo $listesrv | wc -w`
+		if [ $nb_srv -eq 0 ]
+		then
+			rc_srv=1
+		elif [ $nb_srv -eq 1 ]
+		then
+			serveur=$listesrv
+			rc_srv=0
+		else
+			serveur=$(kdialog --combobox "Choisir un serveur de connexion:" $listesrv)
+			rc_srv=$?
+		fi
+		if [ "$rc_srv" = 0 ]; then
+			affichetitre "------------- $serveur -------------"
+			serveur=`echo $serveur | tr -d "[:space:]"`
+			echo "cat $dossier_conf/srv_tse | grep -i \"^$serveur\" | awk -F '%#%' '{ print \$2 }'"
+			serveur_adresse=`cat $dossier_conf/srv_tse | grep -i "^$serveur" | awk -F '%#%' '{ print $2 }'`
+			if nc -z -w 3 "$serveur_adresse" "3389" >/dev/null 2>&1;
+			then
+				loginfo "Serveur $serveur_adresse joignable RDP"
+			else
+				if nc -z -w 3 "$serveur_adresse" "5900" >/dev/null 2>&1;
+				then
+					loginfo "Serveur $serveur_adresse joignable VNC"
+				else
+					loginfo "Serveur $serveur_adresse NON joignable"
+					kdialog --sorry "Connexion annulée: Serveur $serveur_adresse NON joignable";
+					exit 0
+				fi
+			fi
+			lst_fin_non_ad=`cat $dossier_conf/visu_fin_non_ad | tr '\n' ' ' | sed "s/.$//"`
+			loginfo "Serveur : $serveur-$serveur_adresse"
+			####### 2 ######
+			case $serveur in
+				VEGA|*-VNC)
+					loginfo "Connection : $serveur"
+					if [ -e /usr/bin/remmina ]
+					then
+	# Mise en place de la configuraiton de remmina si non présente
+						if [ ! -e /home/$utilisateur/.remmina ]
+						then
+							mkdir /home/$utilisateur/.remmina
+						fi
+						if [ ! -e /home/$utilisateur/.remmina/remmina.pref ]
+						then
+							echo "[remmina_pref]
+secret=
+save_view_mode=true
+save_when_connect=true
+invisible_toolbar=false
+always_show_tab=true
+hide_connection_toolbar=false
+default_action=0
+scale_quality=3
+hide_toolbar=false
+hide_statusbar=false
+show_quick_search=false
+small_toolbutton=false
+view_file_mode=0
+resolutions=640x480,800x600,1024x768,1152x864,1280x960,1400x1050
+main_width=1276
+main_height=669
+main_maximize=true
+main_sort_column_id=1
+main_sort_order=0
+expanded_group=
+toolbar_pin_down=false
+sshtunnel_port=4732
+applet_new_ontop=false
+applet_hide_count=false
+applet_enable_avahi=false
+disable_tray_icon=false
+minimize_to_tray=false
+recent_maximum=10
+default_mode=0
+tab_mode=0
+auto_scroll_step=10
+hostkey=65508
+shortcutkey_fullscreen=102
+shortcutkey_autofit=49
+shortcutkey_nexttab=65363
+shortcutkey_prevtab=65361
+shortcutkey_scale=115
+shortcutkey_grab=65508
+shortcutkey_minimize=65478
+shortcutkey_disconnect=65473
+shortcutkey_toolbar=116
+vte_font=
+vte_allow_bold_text=false
+vte_lines=512
+rdp_use_client_keymap=0
+rdp_quality_0=6F
+rdp_quality_1=7
+rdp_quality_2=1
+rdp_quality_9=80" > /home/$utilisateur/.remmina/remmina.pref
+						fi
+						echo "[remmina]
+keymap=
+ssh_auth=0
+quality=9
+disableencryption=0
+ssh_charset=
+ssh_privatekey=
+colordepth=16
+hscale=0
+group=
+password=
+name=$serveur
+ssh_loopback=0
+viewonly=0
+ssh_username=
+ssh_server=
+disableclipboard=1
+protocol=VNC
+vscale=0
+ssh_enabled=0
+username=
+showcursor=1
+disableserverinput=0
+server=$serveur_adresse
+aspectscale=0
+viewmode=1
+window_maximize=1
+scale=1
+window_height=877
+window_width=1276
+keyboard_grab=0
+last_success=20210709
+dynamic_resolution_height=0
+dynamic_resolution_width=0
+proxy=
+disablepasswordstoring=1
+postcommand=
+precommand=" > /home/$utilisateur/.remmina/$serveur.remmina
+# On exécute le profile du serveur de remmina
+						remmina -c /home/$utilisateur/.remmina/$serveur.remmina
+					else
+						loginfo "Application: Remina non trouver: apt-get install /usr/bin/remmina !"
+						if [ -e /usr/bin/xtightvncviewer ]
+						then
+							mot_de_passe=$(kdialog --title "Connexion serveur $serveur" --password "Merci de renseigner le mot de passe de $serveur")
+							if [ "$?" = 0 ]
+							then
+								echo "$mot_de_passe" | xtightvncviewer -autopass -encodings zlib -compresslevel 0 -quality 0 -bgr233 -nojpeg $serveur_adresse
+								if [ "$?" = 1 ]
+								then
+									kdialog --sorry "Connexion annulée, mauvais mot de passe ou nom d'utilisateur !"
+									loginfo "Connexion annulée, mauvais mot de passe ou nom d'utilisateur !"
+								fi
+							else
+								kdialog --sorry "Connexion annulée $serveur";
+								loginfo "Connexion annulée $serveur"
+							fi
+						else
+							kdialog --sorry "Application: xtigervncviewer non trouver: apt-get install xtightvncviewer ou apt-get install remmina remmina-plugin-vnc !"
+							loginfo "Application: xtigervncviewer non trouver: apt-get install xtightvncviewer ou apt-get install remmina remmina-plugin-vnc !"
+						fi
+					fi
+				;;
+				*)
+					utilisateur=$(kdialog --title "Connexion serveur $serveur" --inputbox "Entrer le nom de l'utilisateur ?")
+					rc_util=$?
+					if [ "$rc_util" = 0 ]; then
+						case $serveur in
+							FINANCE)
+								if contains "$lst_fin_non_ad" "$utilisateur"
+								then
+									domaine="FINANCE"
+								else
+									domaine="MAESTRIA"
+								fi
+							;;
+							OPTIMAINT)
+								domaine="OPTIMAINT"
+							;;
+							DIMOMAINT)
+								domaine="MAESTRIA"
+							;;
+							XLPRO)
+								domaine="OPTIMAINT"
+							;;
+							M-USINE)
+								domaine="M-USINE"
+							;;
+							SOLARPAINT)
+								domaine="FACIBAT"
+							;;
+							*)
+								domaine="MAESTRIA"
+							;;
+						esac
+						loginfo "Domaine : $domaine"
+						mot_de_passe=$(kdialog --title "Connexion serveur $serveur" --password "Merci de renseigner votre mot de passe:")
+						rc_mdp=$?
+						if [ "$rc_mdp" = 0 ]; then
+							if [ `xrandr | grep " connected " | wc -l` -gt 1 ]
+							then
+								ecran_list=""
+								for ecran in `xrandr | grep " connected " | awk '{ print $1}'`
+								do
+									ecran_list="$ecran $ecran_list"
+								done
+								loginfo "Liste écran : $ecran_list"
+								ecran_choix=$(kdialog --combobox "Choisir un écran pour la connexion au serveur: $serveur:" $ecran_list)
+								res=`xrandr | grep " connected " | grep -w $ecran_choix | awk -F 'normal' ' { print $1 }' | sed 's/ (//g' | awk '{ print $NF }' | awk -F '+' '{ print $1 }'`
+							else
+								res=`xrandr | grep " connected " | awk -F 'normal' ' { print $1 }' | sed 's/ (//g' | awk '{ print $NF }' | awk -F '+' '{ print $1 }'`
+							fi
+							res1=`echo $res | awk -F 'x' '{ print $1 }'`
+							res2=$((`echo $res | awk -F 'x' '{ print $2 }'`-65))
+							resolution="${res1}x${res2}"
+							loginfo "Résolution - $ecran_choix - $resolution"
+							if [ "$ubver" == "14.04" ]
+							then
+								connexion_rdesktop -r scard -d "$domaine"
+							else
+								case $serveur in
+									# --- Serveurs en rdesktop ---
+									OPTIMAINT)
+										connexion_rdesktop -s 'c:\outils\optimaint.cmd'
+									;;
+									DIMOMAINT)
+										connexion_rdesktop -d "$domaine" -s 'c:\outils\dimomaint.cmd'
+									;;
+									XLPRO)
+										connexion_rdesktop -s 'c:\outils\XLPro3.cmd'
+									;;
+									SOLARPAINT)
+										connexion_rdesktop -d "$domaine"
+									;;
+									# --- Serveurs en xfreerdp ---
+									M-ADM)
+										connexion_xfreerdp /admin
+									;;
+									F-FINANCE|FINANCE|M-SAGE100-TSE)
+										connexion_xfreerdp /sec:tls /gfx:rfx /network:auto +offscreen-cache
+									;;
+									AEC-VISU-VNC|H2O-ADM-VNC|INFODYNE|M-LABO|M-SAGE-TSE|M-USINE|VEGA|M-SHERWIN)
+										connexion_xfreerdp /gfx:rfx /network:auto +offscreen-cache
+									;;
+									*)
+										kdialog --sorry "Si vous voyez ce message, contacter le service informatique ! Mais votre connexion va se faire."
+										connexion_xfreerdp /gfx:rfx /network:auto +offscreen-cache
+									;;
+								esac
+							fi
+							ret=$?
+							case $ret in
+							131)
+								kdialog --sorry "Connexion annulée, mauvais mot de passe ou nom d'utilisateur !"
+								loginfo "Connexion annulée, mauvais mot de passe ou nom d'utilisateur !"
+							;;
+							*)
+								loginfo "Fin de connexion $serveur, code retour : $ret"
+							;;
+							esac
+						elif [ "$rc_mdp" = 1 ]; then
+							kdialog --sorry "Connexion annulée 1";
+							loginfo "Connexion annulée 1"
+						else
+							kdialog --error "Erreur 1";
+							loginfo "Erreur 1"
+						fi
+					elif [ "$rc_util" = 1 ]; then
+						kdialog --sorry "Connexion annulée: par l'utilisateur";
+						loginfo "Connexion annulée: par l'utilisateur"
+					else
+						kdialog --error "Erreur 2";
+						loginfo "Erreur 2"
+					fi
+				;;
+			esac
+			####### 2 ######
+		elif [ "$rc_srv" = 1 ]; then
+			kdialog --sorry "Connexion annulée: pas de serveur configuré";
+			loginfo "Connexion annulée: pas de serveur configuré"
+		else
+			kdialog --error "Erreur 3";
+			loginfo "Erreur 3"
+		fi
+	else
+		aide
+	fi

@@ -1,0 +1,9 @@
+<form method="post" action="{{ path('vpn_delete', {'id': vpn.id}) }}" onsubmit="return confirm('{{ 'Êtes-vous sûr de vouloir supprimer les accès de %nom% ?'|trans({'%nom%': vpn.IdUtilisateurs ? vpn.IdUtilisateurs.Nom : ""})|e('js') }}');">
+    <input type="hidden" name="_method" value="DELETE">
+    <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ vpn.id) }}">
+    <button class="btn btn-danger btn-icon-split">
+        <span class="icon text-white-50">
+            <i class="fas fa-trash-alt"></i>
+        </span>
+    </button>
+</form>

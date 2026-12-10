@@ -1,0 +1,33 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Utilisateur %utilisateurs%'|trans({'%utilisateurs%': fincance_non_ad.utilisateurs}) }}{% endblock %}
+{% block titre_table %}
+{{ 'Utilisateur : %utilisateurs%'|trans({'%utilisateurs%': fincance_non_ad.utilisateurs}) }}
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('fincance_non_ad_edit', {'id': fincance_non_ad.id}) }}" class="btn btn-primary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-edit"></i>
+ </span>
+</a>
+<a href="{{ path('fincance_non_ad_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+    <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <tbody>
+          <tr>
+              <th>{{ 'Utilisateur'|trans }}</th>
+              <td>{{ fincance_non_ad.utilisateurs }}</td>
+          </tr>
+        </tbody>
+    </table>
+    <div align=right>
+    {{ include('fincance_non_ad/_delete_form.html.twig') }}
+  </div>
+{% endblock %}

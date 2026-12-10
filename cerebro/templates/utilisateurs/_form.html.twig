@@ -1,0 +1,156 @@
+<style>
+.switch-toggle {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 24px;
+  flex-shrink: 0;
+}
+.switch-toggle-input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 2;
+}
+.switch-toggle-slider {
+  position: absolute;
+  inset: 0;
+  background-color: #ccc;
+  border-radius: 999px;
+  transition: background-color .2s;
+  pointer-events: none;
+}
+.switch-toggle-slider::before {
+  content: "";
+  position: absolute;
+  height: 18px;
+  width: 18px;
+  left: 3px;
+  bottom: 3px;
+  background-color: #fff;
+  border-radius: 50%;
+  transition: transform .2s;
+  box-shadow: 0 1px 2px rgba(0,0,0,.25);
+}
+.switch-toggle-input:checked + .switch-toggle-slider {
+  background-color: #28a745;
+}
+.switch-toggle-input:checked + .switch-toggle-slider::before {
+  transform: translateX(20px);
+}
+.switch-toggle-input:focus-visible + .switch-toggle-slider {
+  outline: 2px solid #28a745;
+  outline-offset: 2px;
+}
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 1rem;
+}
+.switch-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 30px;
+  margin-bottom: 1rem;
+}
+.switch-group .switch-row {
+  margin-bottom: 0;
+}
+</style>
+
+{{ form_start(form) }}
+{{ form_row(form.Nom) }}
+{{ form_row(form.Login) }}
+
+<div class="switch-group">
+
+  <div class="switch-row">
+    <label for="{{ form.PartagePerso.vars.id }}" class="mb-0">{{ form.PartagePerso.vars.label|trans }}</label>
+    <span class="switch-toggle">
+      <input type="checkbox"
+             id="{{ form.PartagePerso.vars.id }}"
+             name="{{ form.PartagePerso.vars.full_name }}"
+             value="{{ form.PartagePerso.vars.value }}"
+             {% if form.PartagePerso.vars.checked %}checked="checked"{% endif %}
+             class="switch-toggle-input">
+      <span class="switch-toggle-slider"></span>
+    </span>
+  </div>
+
+  <div class="switch-row">
+    <label for="{{ form.NvMdp.vars.id }}" class="mb-0">{{ form.NvMdp.vars.label|trans }}</label>
+    <span class="switch-toggle">
+      <input type="checkbox"
+             id="{{ form.NvMdp.vars.id }}"
+             name="{{ form.NvMdp.vars.full_name }}"
+             value="{{ form.NvMdp.vars.value }}"
+             {% if form.NvMdp.vars.checked %}checked="checked"{% endif %}
+             class="switch-toggle-input">
+      <span class="switch-toggle-slider"></span>
+    </span>
+  </div>
+
+  {# Changement automatique : à venir / Automatic change: coming soon #}
+  <div class="switch-row text-body-secondary" title="{{ 'Fonctionnalité à venir'|trans }}">
+    <span class="mb-0">{{ 'Changement mot de passe automatique'|trans }} <span class="badge text-bg-secondary ms-1">{{ 'À venir'|trans }}</span></span>
+    <span class="switch-toggle">
+      <input type="checkbox" class="switch-toggle-input" disabled aria-label="{{ 'Changement mot de passe automatique (à venir)'|trans }}">
+      <span class="switch-toggle-slider"></span>
+    </span>
+  </div>
+
+</div>
+
+{% do form.PartagePerso.setRendered %}{% do form.NvMdp.setRendered %}
+
+{# Changement manuel : mots de passe de la base externe, sinon saisie de l'admin (chiffrée, effacée après application)
+   EN: manual change: external database passwords, otherwise admin entry (encrypted, erased once applied) #}
+{% set saisie_en_attente = utilisateur.MdpChangement is not null %}
+<div id="bloc-changement-mdp" class="border rounded p-3 mb-3"{{ form.NvMdp.vars.checked ? '' : ' hidden' }}>
+  {% if etat_mdp and etat_mdp.externe_ok %}
+    <div class="alert alert-success py-2 mb-0"><i class="fas fa-database me-1"></i>{{ 'Base externe joignable : le nouveau et l\'ancien mot de passe y seront pris.'|trans }}</div>
+  {% else %}
+    <div class="alert alert-warning py-2">
+      <i class="fas fa-exclamation-triangle me-1"></i>
+      {% if etat_mdp %}{{ etat_mdp.raison|trans|capitalize }}.{% else %}{{ 'La base externe sera vérifiée à l\'enregistrement.'|trans }}{% endif %}
+      {{ 'Sans mots de passe dans la base externe, saisissez le mot de passe actuel et le nouveau : ils sont gardés chiffrés jusqu\'à leur application sur le poste.'|trans }}
+    </div>
+    {% if saisie_en_attente %}
+      <p class="small text-body-secondary"><i class="fas fa-lock me-1"></i>{{ 'Mots de passe saisis le %date%, en attente d\'un poste. Laissez vide pour les garder.'|trans({'%date%': utilisateur.MdpChangementDate ? utilisateur.MdpChangementDate|date('d/m/Y H:i') : '?'}) }}</p>
+    {% endif %}
+    <div class="row g-2">
+      <div class="col-md-4">{{ form_row(form.MdpActuel) }}</div>
+      <div class="col-md-4">{{ form_row(form.MdpNouveau) }}</div>
+      <div class="col-md-4">{{ form_row(form.MdpConfirmation) }}</div>
+    </div>
+  {% endif %}
+</div>
+{% do form.MdpActuel.setRendered %}{% do form.MdpNouveau.setRendered %}{% do form.MdpConfirmation.setRendered %}
+<script>
+  // Bloc visible seulement si « Changement de mot de passe » est coché / Block shown only when the switch is on
+  (function () {
+    var c = document.getElementById('{{ form.NvMdp.vars.id }}'), b = document.getElementById('bloc-changement-mdp');
+    if (c && b) { c.addEventListener('change', function () { b.hidden = !c.checked; }); }
+  })();
+</script>
+
+{{ form_row(form.IPOVPN) }}
+{{ form_row(form.IPWGGSM) }}
+{{ form_row(form.IPWGPC) }}
+{{ form_row(form.Service) }}
+{{ form_rest(form) }}
+<div class="d-flex flex-wrap gap-2 mt-3">
+<button class="btn btn-success btn-icon-split">
+  <span class="icon text-white-50">
+      <i class="fas fa-save"></i>
+  </span>
+      <span class="text">{{ 'Enregistrer'|trans }}</span>
+</button>
+</div>
+{{ form_end(form) }}

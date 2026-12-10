@@ -1,0 +1,31 @@
+{{ form_start(form) }}
+    {{ form_label(form.InventoryNumber) }}
+    {{ form_widget(form.InventoryNumber) }}
+    {{ form_widget(form.Published) }}
+    </br>{{ form_label(form.Name) }}
+    </br>{{ 'Lieu : service/utilisateur principal + étage si besoin'|trans }}
+    </br> {{ '- Exemple : INFORMATIQUE'|trans }}
+    </br> {{ '- Exemple de dépôt : SITE_ACCUEIL'|trans }}
+    </br> {{ '- Exemple de service affecté : COMPTA_SMAUREL'|trans }}
+    </br></br>{{ form_widget(form.Name) }}
+    </br>
+    {{ form_label(form.Model) }} <a href="{{ path('imprimantes_modeles_new') }}" class="btn btn-warning btn-sm" title="{{ 'Ajouter un nouveau modèle d\'imprimante'|trans }}">
+     <span class="icon text-white-50">
+      <i class="fas fa-plus-square"></i>
+     </span>
+    </a>
+    {{ form_widget(form.Model) }}</br>
+    {{ form_label(form.IpAddress) }}
+    {{ form_widget(form.IpAddress) }}
+    {{ form_label(form.Office) }}
+    {{ form_widget(form.Office) }}
+  </br></br>
+  <div class="d-flex flex-wrap gap-2 mt-3">
+    <button class="btn btn-success btn-icon-split">
+      <span class="icon text-white-50">
+          <i class="fas fa-save"></i>
+      </span>
+      <span class="text">{{ 'Enregistrer'|trans }}</span>
+    </button>
+  </div>
+{{ form_end(form) }}

@@ -1,0 +1,141 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Modèle imprimante : %ref%'|trans({'%ref%': imprimantes_modele.Ref}) }}{% endblock %}
+{% block titre_table %}
+{{ 'Modèle imprimante : %ref%'|trans({'%ref%': imprimantes_modele.Ref}) }}
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('app_printer_new') }}" class="btn btn-success btn-icon-split" title="{{ 'Ajouter une imprimante'|trans }}">
+ <span class="icon text-white-50">
+  <i class="fas fa-print"></i>
+ </span>
+</a>
+<a href="{{ path('imprimantes_modeles_edit', {'id': imprimantes_modele.id}) }}" class="btn btn-primary btn-icon-split" title="{{ 'Éditer ce modèle'|trans }}">
+ <span class="icon text-white-50">
+  <i class="fas fa-edit"></i>
+ </span>
+</a>
+<a href="{{ path('imprimantes_modeles_index') }}" class="btn btn-secondary btn-icon-split" title="{{ 'Retour à la liste des modèles'|trans }}">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+        {# Fiche du modèle : tableau simple, pas de DataTables (identifiant unique par page) #}
+        <table class="table table-bordered" width="100%" cellspacing="0">
+        <tbody>
+            <tr>
+                <th>{{ 'Référence'|trans }}</th>
+                <td>{{ imprimantes_modele.Ref }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Configurations'|trans }}</th>
+                <td>{{ imprimantes_modele.NbConfigurations }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Nom affiché sur les postes'|trans }}</th>
+                <td>{{ imprimantes_modele.Nom }}</td>
+            </tr>
+        </tbody>
+    </table>
+{% set compteur = 0 %}
+{% for conf in imprimantes_modele.printers %}
+{% set compteur = compteur + 1 %}
+{% endfor %}
+{% if compteur == 0 %}
+    <div align=right >
+      {{ include('imprimantes_modeles/_delete_form.html.twig') }}
+    </div>
+{% else %}
+    <div align=right >
+    <button type="button" class="btn btn-danger btn-icon-split" disabled title="{{ 'Suppression impossible : des imprimantes utilisent ce modèle'|trans }}">
+      <span class="icon text-white-50">
+          <i class="fas fa-trash-alt"></i>
+      </span>
+    </button>
+    </div>
+{% endif %}
+  </br>
+    {{ 'Liste des pilotes'|trans }} <a href="{{ path('imprimantes_pilotes_newpilote', {'modele': imprimantes_modele.id}) }}" class="btn btn-info btn-icon-split" title="{{ 'Ajouter une nouvelle configuration'|trans }}">
+   <span class="icon text-white-50">
+    <i class="fas fa-archive"></i>
+   </span>
+  </a> :
+  </br></br>
+    <table class="table table-bordered" id="tablePilotes" width="100%" cellspacing="0">
+    <thead>
+        <tr>
+            <th>{{ 'Nom du pilote'|trans }}</th>
+            <th>{{ 'PPDs'|trans }}</th>
+            <th>{{ 'Actions'|trans }}</th>
+        </tr>
+    </thead>
+    <tbody>
+  {% for conf in imprimantes_modele.imprimantesPilotes %}
+  <tr>
+      <td>{{ conf.Nom }}</td>
+      <td>
+        {% if assetExists( asset('ppd/' ~ conf.Ppd) ) %}
+          <a href="{{ asset('ppd/' ~ conf.Ppd) }}">{{conf.Ppd}}</a>
+        {% else %}
+          {{ 'PPD absent : problème de téléversement !'|trans }}
+        {% endif %}
+      </td>
+      <td>
+        <div align="center">
+         <a href="{{ path('imprimantes_pilotes_edit', {'id': conf.id}) }}" class="btn btn-primary btn-icon-split btn-sm" title="{{ 'Éditer ce pilote'|trans }}">
+          <span class="icon text-white-50">
+           <i class="fas fa-edit"></i>
+          </span>
+        </a>
+        </div>
+      </td>
+  </tr>
+  {% else %}
+      <tr>
+          <td colspan="3">{{ 'Pas de donnée trouvée'|trans }}</td>
+      </tr>
+  {% endfor %}
+  </tbody>
+</table>
+    {{ 'Liste des imprimantes utilisant ce modèle :'|trans }}
+  </br></br>
+    <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+    <thead>
+        <tr>
+            <th>{{ 'Numéro inventaire'|trans }}</th>
+            <th>{{ 'Nom'|trans }}</th>
+            <th>{{ 'Adresse IP'|trans }}</th>
+            <th>{{ 'Actions'|trans }}</th>
+        </tr>
+    </thead>
+    <tbody>
+  {% for conf in imprimantes_modele.printers %}
+  <tr>
+      <td>{{ conf.InventoryNumber }}</td>
+      <td>{{ conf.Name }}</td>
+      <td>{{ conf.IpAddress }}</td>
+      <td>
+        <div class="cerebro-actions">
+        <a href="{{ path('app_printer_show', {'id': conf.id}) }}" class="btn btn-success btn-icon-split btn-sm" title="{{ 'Éditer l\'imprimante'|trans }}">
+          <span class="icon text-white-50">
+           <i class="fas fa-eye"></i>
+          </span>
+        </a>
+        <a href="{{ path('app_printer_edit', {'id': conf.id}) }}" class="btn btn-primary btn-icon-split btn-sm" title="{{ 'Éditer l\'imprimante'|trans }}">
+          <span class="icon text-white-50">
+           <i class="fas fa-edit"></i>
+          </span>
+        </a>
+        </div>
+      </td>
+  </tr>
+
+  {# Liste vide : message de DataTables (une ligne colspan déclencherait l'alerte de colonnes) #}
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

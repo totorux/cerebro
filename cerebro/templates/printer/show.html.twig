@@ -1,0 +1,35 @@
+{% extends 'base.html.twig' %}
+
+{% block titre_barre %}<h1 class="m-0">{{ 'Printer'|trans }}</h1>{% endblock %}
+
+{% block title %}{{ 'Printer'|trans }}{% endblock %}
+
+{% block body %}
+    <h1 class="d-lg-none">{{ 'Printer'|trans }}</h1>
+    <table class="table">
+        <tbody>
+            <tr>
+                <th>{{ 'Id'|trans }}</th>
+                <td>{{ printer.id }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'InventoryNumber'|trans }}</th>
+                <td>{{ printer.InventoryNumber }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Name'|trans }}</th>
+                <td>{{ printer.Name }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'IpAddress'|trans }}</th>
+                <td>{{ printer.IpAddress }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <a href="{{ path('app_printer_index') }}">{{ 'back to list'|trans }}</a>
+
+    <a href="{{ path('app_printer_edit', {'id': printer.id}) }}">{{ 'edit'|trans }}</a>
+
+    {{ include('printer/_delete_form.html.twig') }}
+{% endblock %}

@@ -1,0 +1,54 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Édition ordinateur %nom%'|trans({'%nom%': ordinateur.Nom}) }}{% endblock %}
+{% block titre_table %}
+{{ 'Édition ordinateur : %nom%'|trans({'%nom%': ordinateur.Nom}) }}
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('ordinateur_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+    {{ include('ordinateur/_form.html.twig', {'button_label': 'Mettre à jour'}) }}
+    {# Hors du formulaire d'édition : ses propres formulaires (accepter, refuser, oublier) / Outside the edit form: its own forms #}
+    <div class="card card-outline card-secondary mt-3" id="cle-mdp">
+      <div class="card-header"><h3 class="card-title"><i class="fas fa-key me-1"></i>{{ 'Clé de chiffrement des mots de passe'|trans }}</h3></div>
+      <div class="card-body">
+        {{ include('ordinateur/_cle_mdp.html.twig', {retour: 'edit'}) }}
+      </div>
+    </div>
+    {{ include('ordinateur/_delete_form.html.twig') }}
+    </br>
+    <div style="width:100%; border:1px solid #000; padding:0px;"></div>
+    </br>
+    <h3>{{ 'Imprimantes :'|trans }}
+        <a href="{{ path('app_computer_to_printer_edit', {'id': ordinateur.id}) }}" class="btn btn-primary btn-icon-split btn-sm" title="{{ 'Ajouter une imprimante'|trans }}">
+          <span class="icon text-white-50">
+          <i class="fas fa-link"></i>
+        </a>
+    </h3>
+    <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        {% for printer in ordinateur.printers %}
+            - {{ printer.InventoryNumber }} - {{ printer.Name }} : {{ printer.Model.Os.System }}<br>
+        {% else %}
+            <em>{{ 'Aucune imprimante associée'|trans }}</em>
+        {% endfor %}
+    </table>
+    <h3>{{ 'Imprimantes groupe :'|trans }}</h3>
+    <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+    {% if ordinateur.Office and ordinateur.Office.id != 1 %}
+        {% for printer in ordinateur.Office.printers %}
+            - {{ printer.InventoryNumber }} - {{ printer.Name }} : {{ printer.Model.Os.System }}<br>
+        {% else %}
+            <em>{{ 'Aucune imprimante associée'|trans }}</em>
+        {% endfor %}
+    {% else %}
+        <em>{{ 'Aucune imprimante associée'|trans }}</em>
+    {% endif %}
+    </table>
+{% endblock %}

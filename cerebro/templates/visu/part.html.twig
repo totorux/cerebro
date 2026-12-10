@@ -1,0 +1,21 @@
+{% if chk == 0 %}
+    {% if partperso == 1 and cerebro_smb_perso.serveur %}
+  {{ login }}%#%{{ login }}%#%{{ cerebro_smb_perso.serveur }}%#%cifs user=$USER,cruid=$USER,sec=krb5,rw,nosuid,nodev,file_mode=0640,dir_mode=0740,posixpaths,serverino,acl,noperm,iocharset=utf8{{ cerebro_smb_perso.domaine ? ',domain=' ~ cerebro_smb_perso.domaine }}
+    {% endif %}
+  {% for utilpart in utilparts %}
+    {% if utilpart.Serveur.OptionMontage %}
+      {{ login|lower }}%#%{{ utilpart.NomPartage|lower }}%#%{{ utilpart.Serveur.Adresse|lower }}%#%{{ utilpart.Serveur.OptionMontage }}
+    {% else %}
+      {{ login|lower }}%#%{{ utilpart.NomPartage|lower }}%#%{{ utilpart.Serveur.Adresse|lower }}%#%{{ utilpart.Arguments }}
+    {% endif %}
+  {% endfor %}
+  {% for servpart in servparts %}
+    {% if servpart.Serveur.OptionMontage %}
+      {{ login|lower }}%#%{{ servpart.NomPartage|lower }}%#%{{ servpart.Serveur.Adresse|lower }}%#%{{ servpart.Serveur.OptionMontage }}
+    {% else %}
+      {{ login|lower }}%#%{{ servpart.NomPartage|lower }}%#%{{ servpart.Serveur.Adresse|lower }}%#%{{ servpart.Arguments }}
+    {% endif %}
+  {% endfor %}
+{% else %}
+  {{ chk }}%#%{{ login }}%#%{{ utilparts }}%#%{{ servparts }}
+{% endif %}

@@ -1,0 +1,48 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Liste des clés SSH'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Liste des clés SSH qui seront intégrées au poste'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('app_sshkey_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+  <a href="{{ path('visu_ssh') }}" class="btn btn-info btn-icon-split">
+    <span class="icon text-white-50">
+      <i class="fas fa-check"></i>
+    </span>
+  </a>
+{% endblock %}
+{% block table %}
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+              <th>{{ 'Name'|trans }}</th>
+              <th>{{ 'Pubkey'|trans }}</th>
+              <th>{{ 'actions'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for sshkey in sshkeys %}
+            <tr>
+              <td>{{ sshkey.Name }}</td>
+              <td>{{ sshkey.Pubkey }}</td>
+              <td>
+                  <a href="{{ path('app_sshkey_edit', {'id': sshkey.id}) }}" class="btn btn-primary btn-icon-split btn-sm">
+                   <span class="icon text-white-50">
+                    <i class="fas fa-edit"></i>
+                   </span>
+                 </a>
+              </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="4">{{ 'Pas de donnée trouvée'|trans }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

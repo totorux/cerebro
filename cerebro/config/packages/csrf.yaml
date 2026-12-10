@@ -1,0 +1,6 @@
+# Protection CSRF classique (jetons stockés en session) pour les formulaires et la connexion.
+# Pas de jetons « sans état » : ils exigent un script côté navigateur ou l'en-tête Origin.
+framework:
+    csrf_protection: true
+    form:
+        csrf_protection: true

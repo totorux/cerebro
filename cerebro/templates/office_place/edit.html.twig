@@ -1,0 +1,59 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Édition du bureau %name%'|trans({'%name%': office_place.Name}) }}{% endblock %}
+{% block titre_table %}
+{{ 'Édition bureau : %name%'|trans({'%name%': office_place.Name}) }}
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('app_office_place_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+    {{ include('office_place/_form.html.twig', {'button_label': 'Mettre à jour'}) }}
+    {{ include('office_place/_delete_form.html.twig') }}
+
+    {# Imprimantes et postes du lieu, avec leur bouton « Attribuer » / Printers and computers of the place, with "Assign" #}
+    {% for bloc in [
+        {type: 'imprimantes', icone: 'fa-print', libelle: 'Imprimantes'|trans, elements: toutes_imprimantes, dans_lieu: office_place.printers, titre: 'Imprimantes du lieu %lieu%'|trans({'%lieu%': office_place.Name})},
+        {type: 'postes', icone: 'fa-desktop', libelle: 'Postes'|trans, elements: tous_postes, dans_lieu: office_place.ordinateurs, titre: 'Postes du lieu %lieu%'|trans({'%lieu%': office_place.Name})}
+      ] %}
+      <div class="border-top pt-3 mt-3">
+        <div class="d-flex align-items-center mb-2">
+          <h5 class="m-0"><i class="fas {{ bloc.icone }} me-2 text-primary"></i>{{ bloc.libelle }} <span class="badge text-bg-secondary">{{ bloc.dans_lieu|length }}</span></h5>
+          {{ include('office_place/_attribuer.html.twig', {type: bloc.type, elements: bloc.elements, dans_lieu: bloc.dans_lieu, titre: bloc.titre, retour: 'edit'}) }}
+        </div>
+        {% if bloc.dans_lieu is empty %}
+          <span class="text-body-secondary">{{ 'Aucun'|trans }}</span>
+        {% else %}
+          <div class="d-flex flex-wrap gap-1">
+            {% for e in bloc.dans_lieu %}
+              {% if bloc.type == 'imprimantes' %}
+                <a href="{{ path('app_printer_show', {'id': e.id}) }}" class="badge text-bg-light border text-decoration-none">{{ e.Name }}</a>
+              {% else %}
+                <a href="{{ path('ordinateur_edit', {'id': e.id}) }}" class="badge text-bg-light border text-decoration-none">{{ e.Nom }}</a>
+              {% endif %}
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    {% endfor %}
+{% endblock %}
+
+{% block javascripts %}
+  {{ parent() }}
+  <script>
+  document.querySelectorAll('.modal[id^="attribuer-"]').forEach(function (m) { document.body.appendChild(m); });
+  Cerebro.dualListbox('.cerebro-attribuer-liste');
+  if (window.jQuery && jQuery.fn.bootstrapDualListbox) {
+    jQuery('.cerebro-attribuer-liste').each(function () {
+      jQuery(this).bootstrapDualListbox('setNonSelectedListLabel', {{ 'Autres lieux (cliquer pour ajouter)'|trans|json_encode|raw }});
+      jQuery(this).bootstrapDualListbox('setSelectedListLabel', {{ 'Dans ce lieu (cliquer pour retirer)'|trans|json_encode|raw }});
+    });
+  }
+  </script>
+{% endblock %}

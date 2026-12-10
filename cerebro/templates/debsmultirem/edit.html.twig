@@ -1,0 +1,14 @@
+{% extends 'base.html.twig' %}
+
+{% block titre_barre %}<h1 class="m-0">{{ 'Edit Debsmultirem'|trans }}</h1>{% endblock %}
+
+{% block title %}{{ 'Edit Debsmultirem'|trans }}{% endblock %}
+
+{% block body %}
+    <h1 class="d-lg-none">{{ 'Edit Debsmultirem'|trans }}</h1>
+    {{ include('debsmultirem/_form.html.twig', {'button_label': 'Mettre à jour'}) }}
+
+    <a href="{{ path('app_debsmultirem_index') }}">{{ 'back to list'|trans }}</a>
+
+    {{ include('debsmultirem/_delete_form.html.twig') }}
+{% endblock %}

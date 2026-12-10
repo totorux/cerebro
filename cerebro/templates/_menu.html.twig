@@ -1,0 +1,159 @@
+{#
+  Menu latéral (AdminLTE 4), en blocs titrés : Parc, Ressources attribuées, Accès et sécurité,
+  Distribution des postes, Administration.
+  - Élément « lien » (route) : accès direct ; élément « section » (liens) : sous-menu repliable.
+  - Une section dont la clé figure dans menus_masques() (page « Statut de Cerebro ») est masquée, sauf ses liens
+    marqués « toujours » (pages dont d'autres modules ont besoin : OS pris en charge, serveurs SMB).
+  - Les pages que l'utilisateur ne peut pas consulter (droits par groupe) sont masquées ; une section sans page
+    visible disparaît, un bloc sans élément visible disparaît avec son titre.
+  - Une section réduite à une seule page visible s'affiche en lien direct.
+  - La page active est repérée par la route : le lien dont le préfixe de route (nom sans le dernier segment)
+    est le plus long préfixe de la route courante (ex. app_printer_edit -> app_printer_index).
+  - data-accordion="true" : ouvrir une section referme les autres.
+  Icônes : chaque section a la sienne ; « Attribution » = fa-link partout ; la liste principale reprend l'icône de la section.
+#}
+{% set menus_masques = menus_masques() %}
+{% set route = app.request.attributes.get('_route') ?? '' %}
+{% set blocs = [
+  {titre: null, elements: [
+    {route: 'accueil', titre: 'Tableau de bord', icone: 'fa-gauge-high'},
+  ]},
+  {titre: 'Parc', elements: [
+    {route: 'utilisateurs_index', titre: 'Utilisateurs', icone: 'fa-users'},
+    {route: 'ordinateur_index', titre: 'Ordinateurs', icone: 'fa-laptop'},
+    {cle: 'organisation', titre: 'Organisation', icone: 'fa-sitemap', liens: [
+      {route: 'services_index', titre: 'Services', icone: 'fa-people-group'},
+      {route: 'app_office_place_index', titre: 'Lieux / bureaux', icone: 'fa-building'},
+      {route: 'ipsite_index', titre: 'Réseau - site', icone: 'fa-network-wired'},
+    ]},
+  ]},
+  {titre: 'Ressources attribuées', elements: [
+    {cle: 'imprimantes', titre: 'Imprimantes', icone: 'fa-print', liens: [
+      {route: 'ordinateur_imprimantes_index', titre: 'Attribution', icone: 'fa-link'},
+      {route: 'app_printer_index', titre: 'Imprimantes', icone: 'fa-print'},
+      {route: 'imprimantes_modeles_index', titre: 'Modèles', icone: 'fa-sliders'},
+    ]},
+    {cle: 'partages', titre: 'Partages', icone: 'fa-folder-open', liens: [
+      {route: 'utilisateurs_partages_index', titre: 'Attribution', icone: 'fa-link'},
+      {route: 'partages_index', titre: 'Partages', icone: 'fa-folder-open'},
+      {route: 'serveurs_index', titre: 'Serveurs SMB', icone: 'fa-server', toujours: true},
+    ]},
+    {cle: 'applications', titre: 'Applications', icone: 'fa-table-cells-large', liens: [
+      {route: 'utilisateurs_applications_index', titre: 'Attribution', icone: 'fa-link'},
+      {route: 'applications_index', titre: 'Applications', icone: 'fa-table-cells-large'},
+    ]},
+    {cle: 'bureau', titre: 'Bureau', icone: 'fa-palette', liens: [
+      {route: 'app_utilisateurs_desktop_index', titre: 'Attribution', icone: 'fa-link'},
+      {route: 'app_desktop_conf_index', titre: 'Réglages', icone: 'fa-palette'},
+    ]},
+    {cle: 'tse', titre: 'Accès TSE', icone: 'fa-display', liens: [
+      {route: 'utilisateurs_tse_index', titre: 'Attribution', icone: 'fa-link'},
+      {route: 'serveurs_t_s_e_index', titre: 'Serveurs TSE', icone: 'fa-display'},
+    ]},
+  ]},
+  {titre: 'Accès et sécurité', elements: [
+    {cle: 'vpn', titre: 'VPN', icone: 'fa-shield-halved', liens: [
+      {route: 'vpn_index', titre: 'VPN', icone: 'fa-shield-halved'},
+    ]},
+    {cle: 'tokens', titre: 'Tokens', icone: 'fa-key', liens: [
+      {route: 'app_utilisateurs_token_index', titre: 'Attribution', icone: 'fa-link'},
+      {route: 'token_index', titre: 'Tokens', icone: 'fa-key'},
+    ]},
+    {cle: 'certificats', titre: 'Certificats', icone: 'fa-certificate', liens: [
+      {route: 'certificate_index', titre: 'Navigateur', icone: 'fa-globe'},
+      {route: 'app_sshkey_index', titre: 'SSH', icone: 'fa-terminal'},
+    ]},
+  ]},
+  {titre: 'Distribution des postes', elements: [
+    {cle: 'debs', titre: 'Dépôts et paquets', icone: 'fa-box-open', liens: [
+      {route: 'o_s_index', titre: 'OS pris en charge', icone: 'fa-compact-disc', toujours: true},
+      {route: 'app_debs_index', titre: 'Paquets', icone: 'fa-box'},
+      {route: 'gestions_rep_index', titre: 'Dépôts', icone: 'fa-boxes-stacked'},
+      {route: 'cerebro_cli_index', titre: 'Paquet cerebro-cli', icone: 'fa-cube'},
+    ]},
+  ]},
+  {titre: 'Administration', elements: [
+    {cle: 'administration', titre: 'Cerebro', icone: 'fa-user-shield', liens: [
+      {route: 'acces_compte_index', titre: 'Comptes', icone: 'fa-user'},
+      {route: 'acces_groupe_index', titre: 'Groupes et droits', icone: 'fa-users-gear'},
+      {route: 'cles_index', titre: 'Clés du serveur', icone: 'fa-fingerprint'},
+      {route: 'serveur_statut_index', titre: 'Statut de Cerebro', icone: 'fa-toggle-on'},
+      {route: 'app_log_index', titre: "Journal d'utilisation", icone: 'fa-clock-rotate-left'},
+    ]},
+  ]},
+] %}
+
+{# Lien actif : préfixe de route le plus long parmi tous les liens (directs et de sections) #}
+{% set lien_actif = null %}
+{% set longueur_max = 0 %}
+{% for bloc in blocs %}
+  {% for el in bloc.elements %}
+    {% for lien in el.liens ?? [el] %}
+      {% set prefixe = lien.route|split('_')|slice(0, -1)|join('_') ~ '_' %}
+      {% if lien.route == route or ((route starts with prefixe) and prefixe|length > longueur_max) %}
+        {% set lien_actif = lien.route %}
+        {% set longueur_max = lien.route == route ? 999 : prefixe|length %}
+      {% endif %}
+    {% endfor %}
+  {% endfor %}
+{% endfor %}
+
+{# Lien direct (élément « lien », ou section réduite à une page) #}
+{% macro lien_direct(lien, titre, icone, lien_actif) %}
+  {% set actif = lien.route == lien_actif %}
+  <li class="nav-item">
+    <a href="{{ path(lien.route) }}" class="nav-link{{ actif ? ' active' }}"{% if actif %} aria-current="page"{% endif %}>
+      <i class="nav-icon fas fa-fw {{ icone }}"></i>
+      <p>{{ titre|trans }}</p>
+    </a>
+  </li>
+{% endmacro %}
+
+<ul class="nav sidebar-menu flex-column" data-lte-toggle="treeview" role="navigation" aria-label="{{ 'Menu principal'|trans }}" data-accordion="true">
+  {% for bloc in blocs %}
+    {# Éléments visibles du bloc : [élément, liens visibles] #}
+    {% set visibles = [] %}
+    {% for el in bloc.elements %}
+      {% set masquee = el.cle is defined and el.cle in menus_masques %}
+      {% set liens = (el.liens ?? [el])|filter(l => (not masquee or (l.toujours ?? false))
+            and (outil_route(l.route) is null or is_granted('OUTIL_LECTURE', outil_route(l.route)))) %}
+      {% if liens is not empty %}
+        {% set visibles = visibles|merge([{el: el, liens: liens}]) %}
+      {% endif %}
+    {% endfor %}
+
+    {% if visibles is not empty %}
+      {% if bloc.titre %}<li class="nav-header">{{ bloc.titre|trans }}</li>{% endif %}
+      {% for v in visibles %}
+        {% if v.el.liens is not defined %}
+          {{ _self.lien_direct(v.el, v.el.titre, v.el.icone, lien_actif) }}
+        {% elseif v.liens|length == 1 %}
+          {# Section réduite à une page : lien direct, avec le titre et l'icône de la section #}
+          {{ _self.lien_direct(v.liens|first, v.el.titre, v.el.icone, lien_actif) }}
+        {% else %}
+          {% set section_active = lien_actif in v.liens|map(l => l.route) %}
+          <li class="nav-item{{ section_active ? ' menu-open' }}">
+            <a href="#" class="nav-link{{ section_active ? ' active' }}">
+              <i class="nav-icon fas fa-fw {{ v.el.icone }}"></i>
+              <p>
+                {{ v.el.titre|trans }}
+                <i class="nav-arrow bi bi-chevron-right"></i>
+              </p>
+            </a>
+            <ul class="nav nav-treeview">
+              {% for lien in v.liens %}
+                {% set actif = lien.route == lien_actif %}
+                <li class="nav-item">
+                  <a href="{{ path(lien.route) }}" class="nav-link{{ actif ? ' active' }}"{% if actif %} aria-current="page"{% endif %}>
+                    <i class="nav-icon fas fa-fw {{ lien.icone }}"></i>
+                    <p>{{ lien.titre|trans }}</p>
+                  </a>
+                </li>
+              {% endfor %}
+            </ul>
+          </li>
+        {% endif %}
+      {% endfor %}
+    {% endif %}
+  {% endfor %}
+</ul>

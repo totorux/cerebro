@@ -1,0 +1,30 @@
+{# Clé de chiffrement des mots de passe du poste (premier arrivé) : état, accepter / refuser la clé en attente, oublier
+   EN: computer password encryption key (first come): state, accept / reject the pending key, forget
+   Paramètres : ordinateur, retour (show|edit) #}
+{% if ordinateur.CleMdp %}
+  <i class="fas fa-key text-success me-1"></i>{{ 'Empreinte'|trans }} <code title="SHA-256 {{ ordinateur.CleMdpEmpreinte }}">{{ ordinateur.CleMdpEmpreinte|slice(0, 16) }}…</code>
+  <span class="text-body-secondary small ms-1">{{ 'reçue le %date%'|trans({'%date%': ordinateur.CleMdpDate ? ordinateur.CleMdpDate|date('d/m/Y H:i') : '?'}) }}</span>
+{% else %}
+  <span class="text-body-secondary">{{ 'Aucune clé (cerebro-cli à mettre à jour) : mots de passe en clair tant que CEREBRO_MDP_EN_CLAIR=1'|trans }}</span>
+{% endif %}
+{% if ordinateur.CleMdpAttente %}
+  <div class="alert alert-warning py-2 mt-2 mb-0">
+    <i class="fas fa-exclamation-triangle me-1"></i>{{ 'Une autre clé a été reçue pour ce nom de poste le %date% : poste réinstallé, ou machine qui se fait passer pour lui. Acceptez-la seulement si le poste a été réinstallé.'|trans({'%date%': ordinateur.CleMdpAttenteDate ? ordinateur.CleMdpAttenteDate|date('d/m/Y H:i') : '?'}) }}
+    <div class="mt-2 d-flex gap-2">
+      {% for action, libelle in {'accepter': 'Accepter la nouvelle clé', 'refuser': 'Refuser'} %}
+        <form method="post" action="{{ path('ordinateur_cle_mdp', {'id': ordinateur.id, 'action': action}) }}">
+          <input type="hidden" name="_token" value="{{ csrf_token('cle_mdp' ~ ordinateur.id) }}">
+          <input type="hidden" name="retour" value="{{ retour|default('show') }}">
+          <button class="btn btn-sm {{ action == 'accepter' ? 'btn-warning' : 'btn-outline-secondary' }}">{{ libelle|trans }}</button>
+        </form>
+      {% endfor %}
+    </div>
+  </div>
+{% elseif ordinateur.CleMdp %}
+  <form method="post" action="{{ path('ordinateur_cle_mdp', {'id': ordinateur.id, 'action': 'oublier'}) }}" class="d-inline ms-2"
+        onsubmit="return confirm({{ 'Oublier la clé ? La prochaine clé envoyée par ce poste sera retenue.'|trans|json_encode|e('html_attr') }});">
+    <input type="hidden" name="_token" value="{{ csrf_token('cle_mdp' ~ ordinateur.id) }}">
+    <input type="hidden" name="retour" value="{{ retour|default('show') }}">
+    <button class="btn btn-sm btn-outline-secondary" title="{{ 'Oublier la clé (poste réinstallé)'|trans }}"><i class="fas fa-eraser"></i></button>
+  </form>
+{% endif %}

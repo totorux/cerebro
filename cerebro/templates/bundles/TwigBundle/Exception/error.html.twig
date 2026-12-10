@@ -1,0 +1,18 @@
+{% extends '@Twig/Exception/_page_erreur.html.twig' %}
+{# Autres codes (400, 405, 503...) : page générique / Other codes: generic page #}
+{% set titres = {
+  400: 'Requête non valide',
+  405: 'Action non autorisée à cette adresse',
+  408: 'Délai dépassé',
+  413: 'Fichier trop volumineux',
+  429: 'Trop de demandes',
+  503: 'Service momentanément indisponible',
+} %}
+{% block titre %}{{ (titres[status_code] ?? 'Une erreur s\'est produite')|trans }}{% endblock %}
+{% block couleur %}{{ status_code >= 500 ? 'danger' : 'warning' }}{% endblock %}
+{% block icone %}{{ status_code >= 500 ? 'fa-triangle-exclamation' : 'fa-circle-exclamation' }}{% endblock %}
+{% block texte %}{{ (status_code >= 500 ? 'Cerebro n\'a pas pu traiter la demande. Réessayez dans un instant.' : 'La demande n\'a pas pu aboutir. Repartez de l\'accueil pour retrouver la page voulue.')|trans }}{% endblock %}
+{% block boutons %}
+  {{ parent() }}
+  <button type="button" class="btn btn-outline-primary" onclick="history.back()"><i class="fas fa-arrow-left me-1"></i>{{ 'Page précédente'|trans }}</button>
+{% endblock %}

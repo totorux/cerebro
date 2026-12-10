@@ -1,0 +1,7 @@
+{# Modifier / supprimer une configuration depuis la page des configurations du modèle (retour sur cette page).
+   Le formulaire de suppression est hors du formulaire d'ajout (formulaires imbriqués interdits) : bouton relié par form=.
+   EN: edit / delete a configuration from the model's configurations page (back to this page). #}
+<div class="d-flex gap-1 justify-content-end">
+  <a href="{{ path('imprimantes_pilotes_edit', {'id': p.id, 'retour': 'modele'}) }}" class="btn btn-sm btn-primary" title="{{ 'Modifier la configuration'|trans }}" aria-label="{{ 'Modifier la configuration'|trans }}"><i class="fas fa-edit"></i></a>
+  <button type="submit" form="supprimer-configuration-{{ p.id }}" class="btn btn-sm btn-outline-danger" title="{{ 'Supprimer la configuration'|trans }}" aria-label="{{ 'Supprimer la configuration'|trans }}"><i class="fas fa-trash-alt"></i></button>
+</div>

@@ -1,0 +1,198 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}CEREBRO : {{ 'Paquet cerebro-cli'|trans }}{% endblock %}
+
+{% block titre_barre %}
+<h1 class="m-0">{{ 'Paquet cerebro-cli'|trans }}</h1>
+<span class="text-body-secondary ms-2 text-truncate">{{ 'Client des postes, construit avec les modules des menus actifs'|trans }}</span>
+{% endblock %}
+
+{% block body %}
+<style>
+  .cli td, .cli th { font-size: .875rem; vertical-align: middle; }
+  .cli code { font-size: .8rem; }
+</style>
+<div class="cli">
+{% for type, messages in app.flashes(['success', 'info', 'warning', 'danger']) %}
+  {% for message in messages %}
+    <div class="alert alert-{{ type }} alert-dismissible">
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-hidden="true"></button>
+      {{ message|nl2br }}
+    </div>
+  {% endfor %}
+{% endfor %}
+
+<div class="row">
+  <div class="col-xl-7">
+    <div class="card card-outline card-primary">
+      <div class="card-header d-flex flex-wrap align-items-center gap-2">
+        <h3 class="card-title flex-grow-1 m-0"><i class="fas fa-puzzle-piece me-2"></i>{{ 'Modules du prochain paquet'|trans }}</h3>
+        <a href="{{ path('serveur_statut_index') }}" class="small">{{ 'Changer les menus actifs (Statut de Cerebro)'|trans }}</a>
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+          <thead><tr><th class="ps-3">{{ 'Module'|trans }}</th><th>{{ 'Inclus'|trans }}</th><th>{{ 'Pourquoi'|trans }}</th><th>{{ 'Dépendances'|trans }}</th></tr></thead>
+          <tbody>
+          {% for id, m in modules %}
+            <tr class="{{ m.inclus ? '' : 'text-body-secondary' }}">
+              <td class="ps-3"><strong>{{ id }}</strong><br><span class="small">{{ m.libelle|trans }}</span></td>
+              <td>{% if m.inclus %}<i class="fas fa-check text-success"></i>{% else %}<i class="fas fa-minus"></i>{% endif %}</td>
+              <td class="small">{{ m.pourquoi|trans }}</td>
+              <td class="small">
+                {% for d in m.depends %}<code>{{ d }}</code> {% endfor %}
+                {% for d in m.recommends %}<code class="text-body-secondary" title="{{ 'Recommends'|trans }}">{{ d }}</code> {% endfor %}
+                {% for d in m.suggests %}<code class="text-body-secondary" title="{{ 'Suggests'|trans }}">{{ d }}</code> {% endfor %}
+              </td>
+            </tr>
+          {% endfor %}
+          {# Option de la construction, pas un menu de Cerebro / Build option, not a Cerebro menu #}
+          {% set du = options.desktop_update %}
+          <tr class="{{ du == 'non' ? 'text-body-secondary' }}">
+            <td class="ps-3"><strong>desktop-update</strong> <span class="badge text-bg-primary">{{ 'option'|trans }}</span><br><span class="small">{{ 'Mise à jour automatique des postes'|trans }}</span></td>
+            <td>{% if du != 'non' %}<i class="fas fa-check text-success"></i>{% else %}<i class="fas fa-minus"></i>{% endif %}</td>
+            <td class="small">{{ desktop_update[du]|trans }}</td>
+            <td class="small">{% for d in constant('App\\Service\\CerebroCliBuilder::DESKTOP_UPDATE_DEPENDS') %}<code>{{ d }}</code> {% endfor %}{% for d in constant('App\\Service\\CerebroCliBuilder::DESKTOP_UPDATE_RECOMMENDS') %}<code class="text-body-secondary" title="{{ 'Recommends'|trans }}">{{ d }}</code> {% endfor %}</td>
+          </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card card-outline card-secondary mt-3">
+      <div class="card-header"><h3 class="card-title m-0"><i class="fas fa-history me-2"></i>{{ 'Paquets disponibles (10 derniers)'|trans }}</h3></div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+          <tbody>
+          {% for b in historique %}
+            <tr>
+              <td class="ps-3"><a href="{{ path('cerebro_cli_telecharger', {'version': b.version}) }}"><i class="fas fa-download me-1"></i>{{ b.version }}</a></td>
+              <td class="small">{{ b.date|date('d/m/Y H:i') }} — {{ b.par }}</td>
+              <td class="small" title="{{ 'Depends : %d%'|trans({'%d%': b.depends}) }}">{{ b.modules|join(', ') }}
+                {% if b.depots|default('multi') == 'unique' %}<span class="badge text-bg-secondary ms-1" title="{{ depots.unique|trans }}">{{ 'dépôt unique'|trans }}</span>{% endif %}
+                {% if b.desktop_update|default('non') != 'non' %}<span class="badge text-bg-primary ms-1" title="{{ desktop_update[b.desktop_update]|trans }}">{{ b.desktop_update == 'auto' ? 'mise à jour activée'|trans : 'mise à jour livrée'|trans }}</span>{% endif %}
+              </td>
+              <td class="small">{{ b.distributions|join(', ') ?: '—' }}</td>
+            </tr>
+          {% else %}
+            <tr><td class="ps-3 text-body-secondary small">{{ 'Aucun paquet construit depuis l\'interface.'|trans }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card card-outline card-secondary mt-3">
+      <div class="card-header d-flex align-items-center">
+        <h3 class="card-title m-0 me-auto"><i class="fas fa-list-alt me-2"></i>{{ 'Historique'|trans }}</h3>
+        <a href="{{ path('app_log_index', {'q': 'Paquet cerebro-cli'}) }}" class="small">{{ 'Tout l\'historique (journal général)'|trans }} <i class="fas fa-arrow-right"></i></a>
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+          <tbody>
+          {% for l in journal %}
+            <tr class="{{ l.Action == 'Erreur' ? 'table-danger' }}">
+              <td class="ps-3 small text-nowrap">{{ l.Date|date('d/m/Y H:i') }}</td>
+              <td class="small">{{ l.User }}</td>
+              <td class="small">{% if l.Action == 'Erreur' %}<i class="fas fa-exclamation-triangle text-danger me-1" title="{{ 'Erreur'|trans }}"></i>{% endif %}{{ l.Details|journal_trans }}</td>
+            </tr>
+          {% else %}
+            <tr><td class="ps-3 text-body-secondary small">{{ 'Aucune construction journalisée.'|trans }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-5">
+    <div class="card card-outline card-success">
+      <div class="card-header"><h3 class="card-title m-0"><i class="fas fa-box me-2"></i>{{ 'Construction'|trans }}</h3></div>
+      <div class="card-body">
+        {% if modele is null %}
+          <div class="alert alert-danger">{{ 'Modèle du paquet introuvable dans l\'image (/opt/cerebro-docker/cerebro-cli).'|trans }}</div>
+        {% else %}
+        <dl class="row small mb-2">
+          <dt class="col-sm-4">{{ 'Version du modèle'|trans }}</dt><dd class="col-sm-8">{{ modele }}</dd>
+          <dt class="col-sm-4">{{ 'Prochaine version'|trans }}</dt><dd class="col-sm-8"><strong>{{ prochaine }}</strong></dd>
+          <dt class="col-sm-4">Depends</dt><dd class="col-sm-8"><code>{{ dependances.depends|join(', ') }}</code></dd>
+          <dt class="col-sm-4">Recommends</dt><dd class="col-sm-8"><code>{{ dependances.recommends|join(', ') ?: '—' }}</code></dd>
+          <dt class="col-sm-4">Suggests</dt><dd class="col-sm-8"><code>{{ dependances.suggests|join(', ') ?: '—' }}</code></dd>
+        </dl>
+        {# Dépôts des postes : fixé dans le paquet à sa construction / Computers' repositories: fixed in the package at build time #}
+        <form method="post" action="{{ path('cerebro_cli_options') }}" class="border rounded p-2 mb-3">
+          <input type="hidden" name="_token" value="{{ csrf_token('cerebro_cli_options') }}">
+          <div class="small fw-semibold mb-1"><i class="fas fa-server me-1"></i>{{ 'Dépôts des postes'|trans }}</div>
+          {% for cle, libelle in depots %}
+            <div class="form-check small">
+              <input class="form-check-input" type="radio" name="depots" id="depots_{{ cle }}" value="{{ cle }}"{{ options.depots == cle ? ' checked' }}>
+              <label class="form-check-label" for="depots_{{ cle }}">{{ libelle|trans }}</label>
+            </div>
+          {% endfor %}
+          <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+            <button class="btn btn-outline-primary btn-sm"><i class="fas fa-save me-1"></i>{{ 'Enregistrer'|trans }}</button>
+            <span class="small text-body-secondary">{{ 'Fixé dans le paquet : s\'applique aux postes avec le prochain paquet construit.'|trans }}</span>
+          </div>
+          {% if historique is not empty and (historique|first).depots|default('multi') != options.depots %}
+            <div class="small text-warning-emphasis mt-1"><i class="fas fa-exclamation-triangle text-warning me-1"></i>{{ 'Différent du dernier paquet construit : construisez un nouveau paquet pour l\'appliquer.'|trans }}</div>
+          {% endif %}
+        </form>
+        {# Mise à jour automatique des postes (cerebro-desktop-update) / Automatic computer update #}
+        <form method="post" action="{{ path('cerebro_cli_desktop_update') }}" class="border rounded p-2 mb-3">
+          <input type="hidden" name="_token" value="{{ csrf_token('cerebro_cli_desktop_update') }}">
+          <div class="small fw-semibold mb-1"><i class="fas fa-sync-alt me-1"></i>{{ 'Mise à jour automatique des postes'|trans }} <code>cerebro-desktop-update</code></div>
+          {% for cle, libelle in desktop_update %}
+            <div class="form-check small">
+              <input class="form-check-input" type="radio" name="desktop_update" id="du_{{ cle }}" value="{{ cle }}"{{ options.desktop_update == cle ? ' checked' }}>
+              <label class="form-check-label" for="du_{{ cle }}">{{ libelle|trans }}</label>
+            </div>
+          {% endfor %}
+          <details class="small mt-2"{{ options.desktop_update != 'non' ? ' open' }}>
+            <summary class="fw-semibold">{{ 'Réglages envoyés aux postes'|trans }}</summary>
+            <div class="row g-2 mt-1">
+              {% for cle, r in desktop_update_reglages %}
+                {% if cle == 'jours_recherche' %}
+                {# Jours en cases à cocher ; rien de coché = jours par défaut du script / Days as checkboxes #}
+                {% set jours_actifs = (options.reglages[cle] ?: r[2])|split(' ') %}
+                <div class="col-12">
+                  <div class="form-label mb-0">{{ r[0]|trans }}</div>
+                  <div class="d-flex flex-wrap column-gap-3 row-gap-1">
+                    {% for j, nom in {1: 'Lundi', 2: 'Mardi', 3: 'Mercredi', 4: 'Jeudi', 5: 'Vendredi', 6: 'Samedi', 7: 'Dimanche'} %}
+                      <div class="form-check form-check-inline m-0">
+                        <input class="form-check-input" type="checkbox" id="jour_{{ j }}" name="reglages[jours_recherche][]" value="{{ j }}"{{ (j ~ '') in jours_actifs ? ' checked' }}>
+                        <label class="form-check-label" for="jour_{{ j }}">{{ nom|trans }}</label>
+                      </div>
+                    {% endfor %}
+                  </div>
+                  <div class="form-text mt-0">{{ 'Aucun jour coché : lundi, mardi et mercredi.'|trans }}</div>
+                </div>
+                {% else %}
+                <div class="col-md-6">
+                  <label class="form-label mb-0" for="reg_{{ cle }}">{{ r[0]|trans }}</label>
+                  <input class="form-control form-control-sm" id="reg_{{ cle }}" name="reglages[{{ cle }}]" value="{{ options.reglages[cle] }}" placeholder="{{ r[2] ?: 'vide = non utilisé'|trans }}"{{ cle == 'from_admin_mail' ? ' type=email' }}>
+                </div>
+                {% endif %}
+              {% endfor %}
+            </div>
+            <div class="form-text">{{ 'Réseaux internes : ceux de cerebro-config (office_ip_16_network, office_ip_24_network) en plus de ce champ. Dans les adresses, {version} = nom de la version d\'Ubuntu, {type} = stable ou testing.'|trans }}</div>
+          </details>
+          <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+            <button class="btn btn-outline-primary btn-sm"><i class="fas fa-save me-1"></i>{{ 'Enregistrer'|trans }}</button>
+            <span class="small text-body-secondary">{{ 'Fixé dans le paquet : s\'applique aux postes avec le prochain paquet construit.'|trans }}</span>
+          </div>
+          {% if historique is not empty and (historique|first).desktop_update|default('non') != options.desktop_update %}
+            <div class="small text-warning-emphasis mt-1"><i class="fas fa-exclamation-triangle text-warning me-1"></i>{{ 'Différent du dernier paquet construit : construisez un nouveau paquet pour l\'appliquer.'|trans }}</div>
+          {% endif %}
+          <div class="small text-warning-emphasis mt-1"><i class="fas fa-exclamation-triangle text-warning me-1"></i>{{ 'Un poste qui a déjà son propre script de mise à jour planifié ne doit pas activer celui-ci (mises à jour en double).'|trans }}</div>
+        </form>
+        <p class="small text-body-secondary">{{ 'Avant la construction : syntaxe de tous les scripts, fichiers du socle et des modules. Sur les postes, la mise à jour désactive proprement les modules retirés (script remove du module) avant que leurs fichiers disparaissent.'|trans }}</p>
+        <form method="post" action="{{ path('cerebro_cli_construire') }}"
+          onsubmit="return confirm('{{ 'Construire cerebro-cli %version% et le déposer dans les debs de chaque distribution ?'|trans({'%version%': prochaine})|e('js') }}');">
+          <input type="hidden" name="_token" value="{{ csrf_token('cerebro_cli') }}">
+          <button class="btn btn-success"><i class="fas fa-hammer me-1"></i>{{ 'Construire cerebro-cli %version%'|trans({'%version%': prochaine}) }}</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+{% endblock %}

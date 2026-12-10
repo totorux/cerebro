@@ -1,0 +1,23 @@
+framework:
+    secret: '%env(APP_SECRET)%'
+
+    # Les formulaires de suppression envoient _method=DELETE (comportement par défaut de Symfony 4.4,
+    # désactivé par défaut depuis Symfony 7)
+    http_method_override: true
+
+    # Session : démarrée uniquement si utilisée
+    session:
+        cookie_secure: auto
+        cookie_samesite: lax
+
+    php_errors:
+        log: true
+
+    # Derrière Apache en local : pas de proxy de confiance par défaut
+    #trusted_proxies: '127.0.0.1'
+
+when@test:
+    framework:
+        test: true
+        session:
+            storage_factory_id: session.storage.factory.mock_file

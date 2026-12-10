@@ -1,0 +1,123 @@
+{#
+  Fiche commune d'un partage, d'une application ou d'un serveur TSE : caractéristiques à gauche,
+  attribution aux utilisateurs à droite (liste à double colonne), sur le modèle de la fiche imprimante.
+  Blocs à remplir : titre_fiche, titre_carte, caracteristiques (lignes <tr>), lien_editer, lien_liste.
+  Variables : ressource, form, attribution (App\Service\AttributionUtilisateurs::pour).
+  EN: shared page for a share, application or TSE server: details on the left, user assignment on the right.
+#}
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ block('titre_fiche') }}{% endblock %}
+{% block titre_barre %}<h1 class="m-0">{% block titre_fiche %}{% endblock %}</h1>{% endblock %}
+
+{% block body %}
+{% set noms_services = attribution.transmis|map(s => s.Nom)|join(', ') %}
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card card-outline card-primary shadow-sm">
+      <div class="card-header"><h3 class="card-title">{% block titre_carte %}{% endblock %}</h3></div>
+      <div class="card-body p-0">
+        <table class="table mb-0"><tbody>{% block caracteristiques %}{% endblock %}</tbody></table>
+      </div>
+      <div class="card-footer d-flex flex-wrap gap-2">
+        <a href="{% block lien_editer %}{% endblock %}" class="btn btn-primary btn-sm"><i class="fas fa-edit me-1"></i>{{ 'Éditer'|trans }}</a>
+        <a href="{% block lien_liste %}{% endblock %}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-list-alt me-1"></i>{{ 'Retour à la liste'|trans }}</a>
+      </div>
+    </div>
+
+    <div class="card shadow-sm mt-3">
+      <div class="card-body">
+        <div class="d-flex justify-content-between"><span>{{ 'Utilisateurs qui y ont accès'|trans }}</span><b>{{ attribution.total }}</b></div>
+        <div class="d-flex justify-content-between small text-muted"><span>{{ 'attribués directement'|trans }}</span><span>{{ attribution.directs|length }}</span></div>
+        {% if attribution.transmis is not empty %}
+          <div class="d-flex justify-content-between small text-muted">
+            <span>{{ (attribution.transmis|length > 1 ? 'par les services %services%' : 'par le service %services%')|trans({'%services%': noms_services}) }}</span>
+            <span>{{ attribution.groupe|length }}</span>
+          </div>
+        {% endif %}
+        {% if attribution.total == 0 %}
+          <div class="mt-2"><span class="badge text-bg-warning"><i class="fas fa-exclamation-triangle me-1"></i>{{ 'Aucune attribution'|trans }}</span></div>
+        {% elseif attribution.groupe|length > attribution.groupe_seul|length %}
+          <div class="small text-muted mt-2">{{ 'Un utilisateur attribué directement et membre du service n\'est compté qu\'une fois.'|trans }}</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card card-outline card-primary shadow-sm">
+      <div class="card-header"><h3 class="card-title">{{ 'Attribution aux utilisateurs'|trans }}</h3></div>
+      <div class="card-body">
+        {{ form_start(form) }}
+          {{ form_widget(form.utilisateurs) }}
+          <div class="d-flex flex-wrap gap-2 mt-3">
+            <button class="btn btn-success btn-icon-split">
+              <span class="icon text-white-50"><i class="fas fa-save"></i></span>
+              <span class="text">{{ 'Enregistrer'|trans }}</span>
+            </button>
+          </div>
+        {{ form_end(form) }}
+      </div>
+      <div class="card-footer small">
+        {% if attribution.en_attente %}
+          <div><i class="fas fa-info-circle me-1"></i>{{ 'Le service EnAttente ne transmet pas ses ressources : ses membres n\'y ont accès que par attribution directe.'|trans }}</div>
+        {% elseif attribution.services is empty %}
+          <i class="fas fa-info-circle me-1"></i>{{ 'Sans service : seuls les utilisateurs attribués directement y ont accès.'|trans }}
+        {% else %}
+          <i class="fas fa-info-circle me-1"></i>{{ 'Les membres des services y ont accès sans attribution directe : voir la liste ci-dessous.'|trans }}
+        {% endif %}
+      </div>
+    </div>
+
+    {# Personnes qui reçoivent la ressource par leur(s) service(s) / people who get the resource via their service(s) #}
+    {% if attribution.transmis is not empty %}
+      <div class="card card-outline card-secondary shadow-sm mt-3">
+        <div class="card-header d-flex align-items-center">
+          <h3 class="card-title mb-0">{{ (attribution.transmis|length > 1 ? 'Par les services %services%' : 'Par le service %services%')|trans({'%services%': noms_services}) }}</h3>
+          <span class="badge text-bg-secondary ms-auto">{{ '%count% utilisateur(s)'|trans({'%count%': attribution.par_service|length}) }}</span>
+        </div>
+        <div class="card-body p-0">
+          {% if attribution.par_service is empty %}
+            <p class="text-muted small m-3">{{ 'Aucun membre dans ce ou ces services.'|trans }}</p>
+          {% else %}
+            <div class="table-responsive" style="max-height: 360px">
+              <table class="table table-sm table-hover mb-0">
+                <thead class="sticky-top"><tr>
+                  <th>{{ 'Identifiant'|trans }}</th>
+                  <th>{{ 'Nom'|trans }}</th>
+                  {% if attribution.transmis|length > 1 %}<th>{{ 'Service(s)'|trans }}</th>{% endif %}
+                  <th></th>
+                </tr></thead>
+                <tbody>
+                {% for ligne in attribution.par_service %}
+                  <tr>
+                    <td><a href="{{ path('utilisateurs_show', {'id': ligne.utilisateur.id}) }}">{{ ligne.utilisateur.Login }}</a></td>
+                    <td>{{ ligne.utilisateur.Nom }}</td>
+                    {% if attribution.transmis|length > 1 %}<td class="small">{{ ligne.services|join(', ') }}</td>{% endif %}
+                    <td class="text-end">{% if ligne.direct %}<span class="badge text-bg-primary" title="{{ 'Compté une seule fois'|trans }}">{{ 'aussi en direct'|trans }}</span>{% endif %}</td>
+                  </tr>
+                {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+  {{ parent() }}
+  <script>
+    (function ($) {
+      var liste = $('select.duallistbox');
+      if (!liste.length || !$.fn.bootstrapDualListbox) { return; }
+      liste.bootstrapDualListbox('setNonSelectedListLabel', '{{ 'Disponibles'|trans|e('js') }}');
+      liste.bootstrapDualListbox('setSelectedListLabel', '{{ 'Attribués directement'|trans|e('js') }}');
+      liste.bootstrapDualListbox('refresh', true);
+      $('.bootstrap-duallistbox-container select').css('height', '330px');
+    })(window.jQuery);
+  </script>
+{% endblock %}

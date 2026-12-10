@@ -1,0 +1,10 @@
+{% if chk == 0 %}
+{% for utiltse in utiltses %}
+{{ login }}%#%{{ utiltse.NomServeur }}
+{% endfor %}
+{% for servtse in servtses %}
+{{ login }}%#%{{ servtse.NomServeur }}
+{% endfor %}
+{% else %}
+{{ login }}%#%{{ utiltses }}
+{% endif %}

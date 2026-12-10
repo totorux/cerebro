@@ -1,0 +1,18 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Nouveau certificat'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Nouveau certificat'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('certificate_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+    {{ include('certificate/_form.html.twig') }}
+{% endblock %}

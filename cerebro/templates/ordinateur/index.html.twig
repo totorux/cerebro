@@ -1,0 +1,190 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Liste des postes'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Liste des postes'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('ordinateur_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+{% endblock %}
+{% block table %}
+        {# Filtre par dépôt signalé par le poste / Filter by the repository reported by the computer #}
+        <div class="row g-2 align-items-end mb-3">
+            <div class="col-auto">
+                <label class="small mb-0" for="filtreDepot">{{ 'Dépôt'|trans }}</label>
+                <select id="filtreDepot" class="form-control form-control-sm">
+                    <option value="">{{ 'Tous'|trans }}</option>
+                    <option value="stable">stable</option>
+                    <option value="testing">testing</option>
+                    <option value="officiel">officiel</option>
+                    <option value="proxy">proxy</option>
+                    <option value="autre">{{ 'Autre'|trans }}</option>
+                    <option value="aucun">{{ 'Non remonté'|trans }}</option>
+                </select>
+            </div>
+        </div>
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+                <th>{{ 'Numéro du poste'|trans }}</th>
+                <th>{{ 'Nom du poste'|trans }}</th>
+                <th>{{ 'Bureau / Lieu'|trans }}</th>
+                <th>{{ 'Utilisateurs'|trans }}</th>
+                <th>{{ 'Verrouillage du poste'|trans }}</th>
+                <th>{{ 'Dernier contact'|trans }}</th>
+                <th>{{ 'Dépôt'|trans }}</th>
+                <th>{{ 'Dernière MAJ'|trans }}</th>
+                <th>{{ 'Actions'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for ordinateur in ordinateurs %}
+            {% set type_depot = ordinateur.RepoType|default('')|lower %}
+            <tr data-depot="{{ type_depot starts with 'stable' ? 'stable' : (type_depot starts with 'testing' ? 'testing' : (type_depot starts with 'officiel' ? 'officiel' : (type_depot starts with 'proxy' ? 'proxy' : (type_depot ? 'autre' : 'aucun')))) }}">
+                <td>
+                    <a href="{{ path('ordinateur_edit', {'id': ordinateur.id}) }}" class="btn w-100 btn-outline-primary btn-sm" title="{{ 'Édition des paramètres du poste'|trans }}">
+                      <span class="icon">
+                      <i class="fas fa-edit me-1"></i>{{ ordinateur.numS }}
+                      </span>
+                    </a>
+                </td>
+                <td>{{ ordinateur.Nom }}</td>
+                <td>
+                  {% if ordinateur.Office %}
+                    {{ ordinateur.Office.Name }}
+                  {% endif  %}
+                </td>
+                <td>
+                  {% for utilisateur in ordinateur.utilisateurs %}
+                    - {{ utilisateur.nom }}</BR>
+                  {% endfor %}
+                </td>
+                <td>
+                  <div align="center">
+                    {% if ordinateur.Loked == '1' %}
+                      <div class="btn btn-danger btn-icon-split btn-sm">
+                        <span class="icon text-white-50">
+                          <i class="fas fa-lock"></i>
+                        </span>
+                      </div>
+                    {% else  %}
+                      <div class="btn btn-success btn-icon-split btn-sm">
+                        <span class="icon text-white-50">
+                          <i class="fas fa-lock-open"></i>
+                        </span>
+                      </div>
+                    {% endif  %}
+                  </div>
+                </td>
+                <td>
+                  <div align="left">
+                    {% if ordinateur.ContactDate %}
+                      {{ ordinateur.ContactDate|date("Y/m/d - H:i") }}</BR>
+                      {% if ordinateur.IpAdress %}
+                        {{ 'IP : %ipadress%'|trans({'%ipadress%': ordinateur.IpAdress}) }}
+                      {% endif  %}
+                    {% endif  %}
+                  </div>
+                </td>
+                <td class="text-center" data-order="{{ ordinateur.RepoType|default('~') }}">
+                  {% include 'ordinateur/_depot_badge.html.twig' %}
+                </td>
+                <td>
+                  <div align="center">
+                    {% if ordinateur.LastupgradeDate %}
+                      {{ ordinateur.LastupgradeDate|date("Y/m/d - H:i") }}
+                    {% else  %}
+                      -
+                    {% endif  %}
+                  </div>
+                </td>
+                <td>
+                  <div class="cerebro-actions">
+                    {# Configuration servie à chaque utilisateur du poste, telle que ce poste la reçoit (?poste=)
+                       EN: configuration served to each user of the computer, as this computer receives it #}
+                    {% set utilisateurs_poste = ordinateur.utilisateurs|filter(u => u.Login) %}
+                    {% if utilisateurs_poste|length == 1 %}
+                      {% set u = utilisateurs_poste|first %}
+                      <a href="{{ path('user_all', {'Login': u.Login, 'poste': ordinateur.nom}) }}" class="btn btn-info btn-icon-split btn-sm" title="{{ 'Vérification des accès utilisateurs'|trans }} : {{ u.Login }}">
+                        <span class="icon text-white-50">
+                          <i class="fas fa-check"></i>
+                        </span>
+                      </a>
+                    {% elseif utilisateurs_poste|length > 1 %}
+                      <div class="dropdown d-inline-block">
+                        <button type="button" class="btn btn-info btn-icon-split btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="{{ 'Vérification des accès utilisateurs'|trans }}">
+                          <span class="icon text-white-50">
+                            <i class="fas fa-check"></i>
+                          </span>
+                        </button>
+                        <ul class="dropdown-menu">
+                          {% for u in utilisateurs_poste %}
+                            <li><a class="dropdown-item" href="{{ path('user_all', {'Login': u.Login, 'poste': ordinateur.nom}) }}">{{ u.Login }}</a></li>
+                          {% endfor %}
+                        </ul>
+                      </div>
+                    {% endif %}
+                   <a href="{{ path('pc_all', {'nompc': ordinateur.nom }) }}" class="btn btn-warning btn-icon-split btn-sm" title="{{ 'Vérification des accès du poste'|trans }}">
+                     <span class="icon text-white-50">
+                       <i class="fas fa-check"></i>
+                     </span>
+                   </a>
+                    <form method="post" action="{{ path('ordinateur_delete', {'id': ordinateur.id}) }}" onsubmit="return confirm('{{ 'Êtes-vous sûr de vouloir supprimer le poste %nums% - %nom% ?'|trans({'%nums%': ordinateur.numS, '%nom%': ordinateur.Nom})|e('js') }}');">
+                      <input type="hidden" name="_method" value="DELETE">
+                      <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ ordinateur.id) }}">
+                      <button class="btn btn-danger btn-icon-split btn-sm">
+                        <span class="icon text-white-50">
+                            <i class="fas fa-trash-alt"></i>
+                        </span>
+                      </button>
+                    </form>
+                    <a href="{{ path('app_computer_to_printer_edit', {'id': ordinateur.id}) }}" class="btn btn-primary btn-icon-split btn-sm" title="{{ 'Ajouter une imprimante'|trans }}">
+                      <span class="icon text-white-50">
+                      <i class="fas fa-link"></i>
+                    </a>
+                  </div>
+                </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="4">{{ 'Pas de donnée trouvée'|trans }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}
+
+{% block javascripts %}
+  {{ parent() }}
+  <script>
+  (function () {
+    // Bulle du dépôt : créée au premier survol (les lignes des autres pages du tableau ne sont pas encore affichées)
+    // EN: repository bubble: created on first hover (rows of the other table pages are not displayed yet)
+    function bulle(e) {
+      var el = e.target.closest && e.target.closest('[data-cerebro-bulle]');
+      if (!el || !window.bootstrap || el.dataset.bulleOk) return;
+      el.dataset.bulleOk = '1';
+      bootstrap.Tooltip.getOrCreateInstance(el, { html: true, placement: 'top', container: 'body', customClass: 'cerebro-bulle-depot' }).show();
+    }
+    document.addEventListener('mouseover', bulle);
+    document.addEventListener('focusin', bulle);
+
+    // Filtre « Dépôt » / "Repository" filter
+    document.addEventListener('DOMContentLoaded', function () {
+      var filtre = document.getElementById('filtreDepot');
+      if (!filtre || !window.jQuery || !$.fn.dataTable) return;
+      $.fn.dataTable.ext.search.push(function (settings, data, i) {
+        if (settings.nTable.id !== 'dataTable' || filtre.value === '') return true;
+        return settings.aoData[i].nTr.getAttribute('data-depot') === filtre.value;
+      });
+      filtre.addEventListener('change', function () {
+        if ($.fn.dataTable.isDataTable('#dataTable')) $('#dataTable').DataTable().draw();
+      });
+    });
+  })();
+  </script>
+{% endblock %}

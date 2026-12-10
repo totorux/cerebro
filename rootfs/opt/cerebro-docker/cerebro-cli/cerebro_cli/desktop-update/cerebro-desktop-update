@@ -1,0 +1,3105 @@
+#!/bin/bash
+##############################################################################
+#                                                                            #
+# Description : Mise à jour automatique des postes gérés par Cerebro         #
+#               Automatic update of the computers managed by Cerebro         #
+# OS          : Linux (Ubuntu 22.04 / 24.04)                                 #
+# Licence     : GPLv3                                                        #
+# Version     : 2026.12.1                                                    #
+# Author      : Schneider Benoit <bschneider CHEZ maestria.fr>               #
+#                                                                            #
+##############################################################################
+#
+# Livré dans le paquet cerebro-cli quand l'option est choisie sur la page « Paquet cerebro-cli » de Cerebro :
+#   /cerebro_cli/desktop-update/cerebro-desktop-update, lien /usr/local/sbin/cerebro-desktop-update ;
+#   réglages de la page dans /cerebro_cli/cli/desktop-update.conf (ils remplacent ceux de « À ADAPTER »).
+# Utilisation seule (sans le paquet) : adapter « À ADAPTER », puis
+#   install -m 755 cerebro-desktop-update /usr/local/sbin/cerebro-desktop-update
+#   cerebro-desktop-update -ia      (dossiers, planification cron, incron)
+#
+# Fonctionnement :
+#   -update : cherche les mises à jour (dates des dépôts publiées par Cerebro) et télécharge les paquets ;
+#             propose à l'utilisateur l'installation le soir (3 reports au plus)
+#   -upgrade : installe les paquets téléchargés, puis éteint le poste
+#   -check / -repair : vérifie / corrige l'installation (cerebro-cli, planification, cache des paquets)
+# Langue : celle du système (/etc/default/locale), ou CEREBRO_LANG=fr|en, ou --lang fr|en.
+#
+# Shipped in the cerebro-cli package when the option is chosen on the Cerebro "cerebro-cli package" page:
+#   /cerebro_cli/desktop-update/cerebro-desktop-update, link /usr/local/sbin/cerebro-desktop-update;
+#   page settings in /cerebro_cli/cli/desktop-update.conf (they replace the "TO ADAPT" ones).
+# Standalone use (without the package): adapt "TO ADAPT", then
+#   install -m 755 cerebro-desktop-update /usr/local/sbin/cerebro-desktop-update
+#   cerebro-desktop-update -ia      (folders, cron schedule, incron)
+#
+# How it works:
+#   -update: looks for updates (repository dates published by Cerebro) and downloads the packages;
+#            offers the user an evening installation (3 postponements at most)
+#   -upgrade: installs the downloaded packages, then shuts the computer down
+#   -check / -repair: checks / fixes the installation (cerebro-cli, schedule, package cache)
+# Language: the system one (/etc/default/locale), or CEREBRO_LANG=fr|en, or --lang fr|en.
+#
+##############################################################################
+
+##############################################################################
+# À ADAPTER / TO ADAPT
+##############################################################################
+
+# Mode : prod, ou dev (recherche tous les jours ouvrés, pas d'attente du VPN, état des dépôts ignoré)
+# Mode: prod, or dev (search every working day, no VPN wait, repository state ignored)
+dev_prod="prod"
+# En dev : "non" = installation réelle (avec arrêt du poste) ; "oui" = simulation, rien n'est installé
+# In dev: "non" = real installation (computer shut down); "oui" = simulation, nothing is installed
+dev_simulation="non"
+
+# Langue forcée (fr ou en) ; vide = langue du système / Forced language (fr or en); empty = system language
+langue=""
+
+# Adresses des mails d'alerte (erreurs d'installation, espace disque)
+# Alert mail addresses (installation errors, disk space)
+from_admin_mail="computer@exemple.fr"
+to_admin_mail="computer@exemple.fr"
+
+# Réseaux internes en plus de ceux de cerebro-config (office_ip_16_network / office_ip_24_network) :
+# débuts d'adresse séparés par des espaces (ex. « 172.16 192.168.10 »). Hors de ces réseaux, le script
+# attend un VPN avant de chercher les mises à jour. Aucun réseau connu : le poste est considéré interne.
+# Internal networks in addition to the cerebro-config ones (office_ip_16_network / office_ip_24_network):
+# address prefixes separated by spaces (e.g. "172.16 192.168.10"). Outside these networks, the script
+# waits for a VPN before looking for updates. No known network: the computer is considered internal.
+reseaux_internes=""
+# Réseaux des VPN (3 premiers octets, OpenVPN et WireGuard) / VPN networks (first 3 octets, OpenVPN and WireGuard)
+reseaux_vpn="10.8.0"
+# Hôte interne qui ne répond qu'à travers le réseau interne ou le VPN (ex. intranet) ; vide = pas de test
+# Internal host only reachable through the internal network or the VPN (e.g. intranet); empty = no test
+hote_interne=""
+# Commande qui relance le VPN si l'hôte interne ne répond pas ; vide = rien
+# Command that restarts the VPN when the internal host does not answer; empty = nothing
+commande_relance_vpn=""
+
+# État des dépôts (le contenu « on » autorise les mises à jour) ; {version} = nom de la version d'Ubuntu
+# (noble, jammy...), {type} = stable ou testing. Vide = toujours autorisé.
+# Repository state (the content "on" allows updates); {version} = Ubuntu release name
+# (noble, jammy...), {type} = stable or testing. Empty = always allowed.
+url_etat_depot=""
+
+# Paquets à reconfigurer après le retrait d'une ancienne version de LibreOffice (extensions...) ; vide = aucun
+# Packages to reconfigure after an old LibreOffice version is removed (extensions...); empty = none
+paquets_reconfig_libreoffice=""
+
+# Écran de connexion SDDM pendant la mise à jour ; vide = inchangé
+#   sddm_theme : dossier du thème (/usr/share/sddm/themes/breeze...)
+#   sddm_fond_normal / sddm_fond_maj : nom du fond d'écran habituel / affiché pendant la mise à jour
+#   (remplacé dans theme.conf.user, sinon theme.conf) ; Clock.qml-maj / Clock.qml-ini du thème copiés s'ils existent
+#   fichier_version_poste : fichier d'où lire la version du poste affichée à l'écran de connexion (facultatif)
+# SDDM login screen during the update; empty = unchanged
+#   sddm_theme: theme folder (/usr/share/sddm/themes/breeze...)
+#   sddm_fond_normal / sddm_fond_maj: name of the usual wallpaper / the one shown during the update
+#   (replaced in theme.conf.user, otherwise theme.conf); the theme Clock.qml-maj / Clock.qml-ini are copied if present
+#   fichier_version_poste: file the computer version shown on the login screen is read from (optional)
+sddm_theme=""
+sddm_fond_normal=""
+sddm_fond_maj=""
+fichier_version_poste=""
+
+# Dossiers de messages lus par un outil d'affichage à l'ouverture de session (fichiers « date : / message : /
+# yesaction : / noaction : ») ; vide = messages affichés tout de suite dans la session ouverte
+# Message folders read by a display tool at login ("date : / message : / yesaction : / noaction :" files);
+# empty = messages shown right away in the open session
+dossier_messages=""
+dossier_questions=""
+
+# Jours de recherche des mises à jour (1 = lundi), heures possibles des installations du soir, heure du midi
+# Update search days (1 = Monday), possible evening installation hours, midday hour
+jours_recherche="1 2 3"
+heures_soir_liste="20 21 22 23"
+heures_midi=(12)
+# Espace libre nécessaire sur /home pour le cache des paquets / Free space needed on /home for the package cache
+free_space_limit="5G"
+# Délais (secondes) : attente du VPN, attente avant installation après la recherche au déverrouillage
+# Delays (seconds): VPN wait, wait before installation after the search at session unlock
+temps_attente="120"
+temps_attente_avant_mise_a_jour="600"
+
+# Réglages faits sur la page « Paquet cerebro-cli » de Cerebro (fichier écrit à la construction du paquet)
+# Settings made on the Cerebro "cerebro-cli package" page (file written when the package is built)
+[ -r /cerebro_cli/cli/desktop-update.conf ] && . /cerebro_cli/cli/desktop-update.conf
+to_admin_mail="${to_admin_mail:-$from_admin_mail}"
+heures_soir=($heures_soir_liste)
+
+##############################################################################
+# Emplacements / Locations
+##############################################################################
+
+nom_script="cerebro-desktop-update"
+script_installe="/usr/local/sbin/$nom_script"      # Chemin utilisé par cron et incron / used by cron and incron
+lanceur_icone="/usr/local/sbin/$nom_script-icone"
+script_paquet="/cerebro_cli/desktop-update/$nom_script"   # Emplacement dans le paquet cerebro-cli / in the cerebro-cli package
+nom_icone="$nom_script.desktop"
+updatefolder="/var/lib/$nom_script"
+logfile="/var/log/$nom_script.log"
+maj_cronfile="/etc/cron.d/$nom_script"
+cronfile="/etc/crontab"
+apt_cache_tmp_dir="/home/.apt-cache"
+fichier_report=$updatefolder/report
+fichier_upgrade=$updatefolder/upgrade
+fichier_lastrun=$updatefolder/last_run
+fichier_notif_cerebro=$updatefolder/notification_cerebro # Notification de mise à jour à envoyer à Cerebro
+fichier_icone_utilisateurs="$updatefolder/icone_utilisateurs"
+cerebro_cli_dir="/cerebro_cli"
+pam_common_auth="/etc/pam.d/common-auth"
+incron_root="/var/spool/incron/root"
+late_lock_age_max=5760    # Verrou de passe tardive cerebro-cli périmé au-delà de 4 jours (minutes)
+
+##############################################################################
+# Langue / Language
+##############################################################################
+
+for a in "$@"
+do
+	case "$a" in --lang=*) langue="${a#--lang=}" ;; esac
+done
+prev=""
+for a in "$@"
+do
+	[ "$prev" = "--lang" ] && langue="$a"
+	prev="$a"
+done
+if [ -z "$langue" ]
+then
+	langue="${CEREBRO_LANG:-}"
+	for f in /etc/default/locale /etc/locale.conf
+	do
+		[ -z "$langue" ] && [ -r $f ] && langue="`grep -m1 '^LANG=' $f | cut -d= -f2 | tr -d '\"'`"
+	done
+	[ -z "$langue" ] && langue="${LANG:-en}"
+fi
+case "$langue" in fr*|FR*) FR=1 ;; *) FR=0 ;; esac
+# t "texte français" "English text"
+t(){ if [ "$FR" = "1" ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
+# Arguments sans --lang / Arguments without --lang
+args=()
+skip=0
+for a in "$@"
+do
+	if [ $skip -eq 1 ]; then skip=0; continue; fi
+	case "$a" in
+		--lang) skip=1 ;;
+		--lang=*) ;;
+		*) args+=("$a") ;;
+	esac
+done
+set -- "${args[@]}"
+
+##############################################################################
+# Configuration de cerebro-cli et valeurs calculées / cerebro-cli configuration and computed values
+##############################################################################
+
+# Ses messages (en anglais, propres à cerebro-cli) vont dans le journal de cerebro-cli, pas dans celui du script
+# Its messages (in English, cerebro-cli's own) go to the cerebro-cli log, not to the script log
+# shellcheck disable=SC1091
+source "$cerebro_cli_dir/cli/cerebro-config" > /dev/null 2>&1
+# cerebro-config définit aussi logfile (journal de cerebro-cli) : celui du script est rétabli
+# cerebro-config also sets logfile (cerebro-cli log): the script one is restored
+logfile="/var/log/$nom_script.log"
+
+version_script="`grep -m1 '^# Version' "$0" 2>/dev/null | awk -F ':' '{ print $2 }' | awk '{ print $1 }'`"
+if [ "$dev_prod" == "dev" ]
+then
+	[ "$dev_simulation" == "oui" ] && mode_script="DEV (`t "simulation, aucune installation" "simulation, nothing installed"`)" || mode_script="DEV (`t "installation réelle" "real installation"`)"
+else
+	mode_script="PROD"
+fi
+script_name="`t "MAJ" "UPD"`"
+if dpkg -l 2>/dev/null | grep -q '^ii  brave-browser '
+then
+	web_brower="brave-browser"
+else
+	web_brower="firefox"
+fi
+ubuntuversion=`lsb_release -c | awk '{ print $2 }'`       # Nom de version Ubuntu / Ubuntu release name
+ubuntuversion_m=${ubuntuversion^}
+ubuntunumversion=`lsb_release -r | awk '{ print $2 }'`    # Numéro de version Ubuntu / Ubuntu version number
+# Dossiers de /home qui ne sont pas des comptes (cerebro-config) / /home folders that are not accounts
+local_other_root="${local_other_root:-lost+found}"
+local_sed_other_root="`echo $local_other_root | sed 's% %\\\|%g'`"
+listeutilisateurespace=`ls /home/ | sed "/$local_sed_other_root/d" | tr '\n' ' '`
+nombre_utilisateur="`ls /home/ | sed "/$local_sed_other_root/d" | wc -l`"
+free_space_limit_int="`echo $free_space_limit | sed 's/G//g'`"
+free_space_limit_int=$(echo "$free_space_limit_int*1000000" | bc)
+dh_space=`df -Pk /home | awk 'NR==2 { print $4 }'`         # Ko libres sur la partition de /home
+dh_space_int=$(echo "$dh_space/1000000" | bc)
+update_rep=0
+# Appels à Cerebro : identifiants passés par cerebro_wget (wgetrc temporaire), jamais dans la ligne de commande
+# Cerebro calls: credentials passed by cerebro_wget (temporary wgetrc), never on the command line
+chk_url="https://$cerebrosrv/visu/get_repo_status"
+dist_name="Ubuntu_${ubuntuversion_m}_${ubuntunumversion}"   # Nom de la distribution dans Cerebro (OS pris en charge)
+# Valeurs fournies par cerebro-config ; valeurs de repli pour une ancienne configuration
+# Values provided by cerebro-config; fallback values for an older configuration
+keyring_file="${keyring_file:-/usr/share/keyrings/cerebro-archive-keyring.gpg}"
+keyring_mode="${keyring_mode:-auto}"
+stable_repo="${stable_repo:-repo-stable}"
+testing_repo="${testing_repo:-repo-testing}"
+os_release="${os_release:-$ubuntuversion}"
+policy_admin="${policy_admin:-$cerebro_cli_dir/cli/policy-admin}"
+display=":$(ls /tmp/.X11-unix/* 2>/dev/null | sed 's#/tmp/.X11-unix/X##' | head -n 1)"
+user=$(who | grep '('$display')' | awk '{print $1}' | head -n 1)
+uid=$(id -u $user 2>/dev/null)
+frozen_packages="$(apt-mark showhold | tr '\n' ' ')"
+nb_upgradable_pkg="0"
+if [ "$dev_prod" == "dev" ]
+then
+	update_day="1 2 3 4 5"
+else
+	update_day="$jours_recherche"
+fi
+# Disque chiffré : 1 / Encrypted disk: 1
+if [ `blkid --match-token TYPE=crypto_LUKS -o device | wc -l` -gt 0 ]
+then
+	crypt_chk="1"
+else
+	crypt_chk="0"
+fi
+nb_ok=0
+nb_att=0
+nb_err=0
+nb_corr=0
+nb_echec=0
+nb_manuel=0
+dossier_sauvegarde=""
+
+# Remplace {version} et {type} dans une adresse / Replaces {version} and {type} in an address
+url_modele(){
+	local u="$1"
+	u="${u//\{version\}/$ubuntuversion}"
+	u="${u//\{type\}/$2}"
+	echo "$u"
+}
+
+##############################################################################
+# Fonctions générales / General functions
+##############################################################################
+
+dev_prod_upgrade(){
+	log "`t "Simulation : numéros de série et cache remis à zéro" "Simulation: serials and cache reset"`"
+	echo "00/00/00" > $fichier_lastrun
+	echo "%#%00000000000000%#%" > $updatefolder/reposerial_custom
+	echo "%#%00000000000000%#%" > $updatefolder/reposerial_main
+	rm -rf $apt_cache_tmp_dir/*
+	rm -f $fichier_upgrade $updatefolder/update
+}
+
+showtitle(){
+	# Affiche le texte dans un cadre de # / Shows the text in a frame of #
+	local cadre
+	cadre="`printf '%*s' $((${#1}+4)) '' | tr ' ' '#'`"
+	echo ""
+	echo "$cadre"
+	echo "# $1 #"
+	echo "$cadre"
+	echo ""
+}
+
+# Horodatage des lignes du journal / Log line timestamp
+horodatage(){
+	date "+%d-%m-%y `t "à" "at"` %Hh-%Mm-%Ss"
+}
+
+# Messages de cerebro_wget (fonction de cerebro-config, en anglais) traduits pour le journal du script
+# cerebro_wget messages (cerebro-config function, in English) translated for the script log
+traduire_cerebro_wget(){
+	local m="$1" code raison
+	case "$m" in
+		"wget exit code "*)
+			[ "$FR" = "1" ] || { echo "$m" ; return ; }
+			code="${m#wget exit code }"; code="${code%%:*}"
+			case "$code" in
+				4) raison="échec réseau (serveur injoignable, DNS, délai dépassé)" ;;
+				5) raison="échec SSL/TLS (certificat)" ;;
+				6) raison="échec d’authentification (identifiant ou mot de passe /visu)" ;;
+				8) raison="erreur du serveur (404 : nom inconnu, 403, 500...)" ;;
+				*) raison="voir man wget" ;;
+			esac
+			echo "Code de sortie de wget $code : $raison"
+		;;
+		"wget "*) echo "`t "Appel de Cerebro : " "Cerebro call: "`$m" ;;
+		*) echo "$m" ;;
+	esac
+}
+
+# Ligne du journal, mot de passe de Cerebro masqué (remplacement littéral)
+# Log line, Cerebro password hidden (literal replacement)
+ligne_journal(){
+	local l="`horodatage` - $script_name : $1 `whoami`"
+	[ -n "$visupwd" ] && l="${l//"$visupwd"/*******}"
+	echo "$l"
+}
+
+# log message [niveau] [origine] : origine « cerebro_wget » quand l'appel vient de cerebro-config
+# log message [level] [origin]: origin "cerebro_wget" when the call comes from cerebro-config
+log(){
+	local msg="$1"
+	[ "$3" == "cerebro_wget" ] && msg="`traduire_cerebro_wget "$msg"`"
+	ligne_journal "$msg" >> $logfile
+	showtitle "`horodatage` - $script_name : $msg"
+}
+
+# Écrit seulement dans le journal (utilisable dans une substitution $(...))
+# Writes to the log only (usable in a $(...) substitution)
+log_file_only(){
+	ligne_journal "$1" >> $logfile
+}
+
+# cerebro_wget est fourni par cerebro-config (cerebro-cli 2026.11 et suivants). Repli pour une ancienne
+# configuration : identifiants et certificat dans un wgetrc temporaire (600), invisibles dans ps et les journaux.
+# cerebro_wget is provided by cerebro-config (cerebro-cli 2026.11 and later). Fallback for an older
+# configuration: credentials and certificate in a temporary wgetrc (600), hidden from ps and the logs.
+if ! type cerebro_wget > /dev/null 2>&1
+then
+	cerebro_wget(){
+		local rc wgetrc
+		wgetrc="`mktemp /tmp/.maj-wgetrc.XXXXXX 2>/dev/null`" || return 1
+		chmod 600 "$wgetrc"
+		{
+			echo "user = $visulogin"
+			echo "password = $visupwd"
+			[ -n "$cert" ] && echo "ca_certificate = $cert"
+		} > "$wgetrc"
+		WGETRC="$wgetrc" wget "$@"
+		rc=$?
+		rm -f "$wgetrc"
+		return $rc
+	}
+fi
+
+# Requête vers Cerebro avec vérification du certificat ($cert). Certificat non validé (code wget 5) : nouvel
+# essai sans vérification, signalé dans le journal, pour ne pas bloquer un poste au fichier de confiance périmé.
+# Request to Cerebro checking the certificate ($cert). Certificate not validated (wget code 5): new
+# attempt without the check, noted in the log, so that a computer with an outdated trust file is not blocked.
+# Utilisation : cerebro_get URL [fichier de sortie, - par défaut]
+# Usage: cerebro_get URL [output file, - by default]
+cerebro_get(){
+	local url="$1" out="${2:--}" rc
+	cerebro_wget -q -O "$out" "$url"
+	rc=$?
+	if [ $rc -eq 5 ]
+	then
+		log_file_only "`t "ATTENTION : certificat de Cerebro non validé par $cert, nouvel essai sans vérification ($url)" "WARNING: Cerebro certificate not validated by $cert, retrying without the check ($url)"`"
+		cerebro_wget -q --no-check-certificate -O "$out" "$url"
+		rc=$?
+	fi
+	return $rc
+}
+
+# Envoie à Cerebro la notification de mise à jour en attente, puis la retire ; sans réponse, elle attend le
+# passage suivant.
+# Sends the pending update notification to Cerebro, then removes it; without an answer, it waits for the
+# next run.
+notif_cerebro(){
+	[ -e $fichier_notif_cerebro ] || return 0
+	local computer_name="`hostname | cut -d. -f1`"
+	if cerebro_get "https://$cerebrosrv/visu/upgrade/$computer_name" /dev/null
+	then
+		log "`t "Notification de Cerebro : OK (mise à jour du $(cat $fichier_notif_cerebro))" "Cerebro notification: OK (update of $(cat $fichier_notif_cerebro))"`"
+		rm -f $fichier_notif_cerebro
+	else
+		log "`t "Notification de Cerebro : pas de réponse, renvoyée au prochain passage" "Cerebro notification: no answer, sent again next run"`"
+	fi
+}
+
+# Un numéro de série de dépôt valide contient la date AAAAMMJJhhmmss (14 chiffres) ; Cerebro renvoie une date
+# vide si la distribution ou le dépôt lui est inconnu.
+# A valid repository serial holds the date YYYYMMDDhhmmss (14 digits); Cerebro returns an empty date
+# when it does not know the distribution or the repository.
+serial_valide(){
+	echo "$1" | grep -q '[0-9]\{14\}'
+}
+
+removing(){
+	if [ -e "$1" ]
+	then
+		log "`t "Suppression de $1" "Removing $1"`"
+		rm -rf "$1"
+	fi
+}
+
+download_file(){
+	local dest_file="$1" url_file="$2" chk_nb=0 ret=0
+	log "`t "Téléchargement de $dest_file depuis $url_file" "Downloading $dest_file from $url_file"`"
+	while { [ ! -e "$dest_file" ] || [ ! -s "$dest_file" ]; } && [ $chk_nb -lt 3 ]
+	do
+		((chk_nb++))
+		rm -f "$dest_file"
+		wget -q -O "$dest_file" "$url_file"
+		ret="$?"
+	done
+	if [ $ret -eq 8 ]
+	then
+		log "`t "$dest_file non téléchargé - 404 $url_file" "$dest_file not downloaded - 404 $url_file"`"
+	fi
+	if [ ! -e "$dest_file" ] || [ `wc -c < "$dest_file"` -eq 0 ]
+	then
+		log "`t "$dest_file mal téléchargé ($url_file)" "$dest_file not downloaded correctly ($url_file)"`"
+		rm -f "$dest_file"
+	else
+		log "`t "$dest_file téléchargé ($url_file)" "$dest_file downloaded ($url_file)"`"
+	fi
+}
+
+# Un élément de la liste 1 est-il dans la liste 2 ? / Is an item of list 1 in list 2?
+contains(){
+	local IFS=' '
+	local list1=($1)
+	local list2=($2)
+	for item1 in "${list1[@]}"; do
+		for item2 in "${list2[@]}"; do
+			if [[ "$item1" == "$item2" ]]; then
+				return 0
+			fi
+		done
+	done
+	return 1
+}
+
+# Interface VPN active : OpenVPN (tun*) ou WireGuard (wg*) ; vide si aucun tunnel n'est monté
+# Active VPN interface: OpenVPN (tun*) or WireGuard (wg*); empty when no tunnel is up
+vpn_interface(){
+	ip -o link show up 2>/dev/null | awk -F ': ' '{ print $2 }' | sed 's/@.*//' | grep -E '^(tun|wg)[0-9]+$' | head -n 1
+}
+
+vpn_actif(){
+	[ -n "`vpn_interface`" ]
+}
+
+hote_interne_joignable(){
+	[ -n "$hote_interne" ] && [ "`fping -t 1000 $hote_interne 2>/dev/null | awk '{ print $NF }'`" == "alive" ]
+}
+
+# Le tunnel mène-t-il au réseau interne ? Adresse dans $reseaux_vpn, sinon l'hôte interne répond.
+# Does the tunnel lead to the internal network? Address in $reseaux_vpn, otherwise the internal host answers.
+vpn_valide(){
+	local iface ip3
+	iface="`vpn_interface`"
+	[ -n "$iface" ] || return 1
+	ip3="`ip -4 -o addr show dev $iface 2>/dev/null | awk '{ print $4 }' | awk -F '/' '{ print $1 }' | awk -F '.' '{ print $1"."$2"."$3 }' | head -n 1`"
+	if contains "$ip3" "$reseaux_vpn"
+	then
+		log "`t "VPN $iface ($ip3.x) dans les réseaux VPN connus" "VPN $iface ($ip3.x) in the known VPN networks"`"
+		return 0
+	fi
+	if hote_interne_joignable
+	then
+		log "`t "VPN $iface ($ip3.x) : $hote_interne joignable" "VPN $iface ($ip3.x): $hote_interne reachable"`"
+		return 0
+	fi
+	log "`t "VPN $iface ($ip3.x) : hors des réseaux VPN connus et hôte interne injoignable" "VPN $iface ($ip3.x): outside the known VPN networks and internal host unreachable"`"
+	return 1
+}
+
+# Renvoie 0 si AUCUNE interface n'est dans un réseau interne (poste hors des locaux). Réseaux : ceux de
+# cerebro-config et $reseaux_internes ; aucun réseau connu : le poste est considéré interne (renvoie 1).
+# Returns 0 when NO interface is in an internal network (computer away). No known network: internal (returns 1).
+hors_reseau_interne(){
+	local reseaux="$office_ip_16_network $office_ip_24_network $reseaux_internes" interface ip prefixe
+	[ -n "`echo $reseaux | tr -d ' '`" ] || return 1
+	for interface in `nmcli device status 2>/dev/null | sed "/bridge\|--\|DEVICE\|lo/d" | awk '{ print $1 }'`
+	do
+		for ip in `ip -4 -o addr show dev "$interface" 2>/dev/null | awk '{ print $4 }' | awk -F '/' '{ print $1 }'`
+		do
+			for prefixe in $reseaux
+			do
+				[[ "$ip" == "$prefixe".* ]] && return 1
+			done
+		done
+	done
+	return 0
+}
+
+# Message pour l'utilisateur : fichier pour l'outil d'affichage ($dossier_messages / $dossier_questions),
+# sinon affiché tout de suite dans la session ouverte.
+# User message: file for the display tool ($dossier_messages / $dossier_questions),
+# otherwise shown right away in the open session.
+# message_utilisateur date "message" [commande si oui / command if yes]
+message_utilisateur(){
+	local msg_date="$1" msg="$2" yes="$3"
+	if [ -n "$yes" ] && [ -n "$dossier_questions" ]
+	then
+		mkdir -p "$dossier_questions"
+		printf 'date : %s\nmessage : %s\nyesaction : %s\nnoaction :\n' "$msg_date" "$msg" "$yes" > $dossier_questions/msg_maj
+		chmod 666 $dossier_questions/msg_maj
+	elif [ -n "$dossier_messages" ]
+	then
+		mkdir -p "$dossier_messages"
+		printf 'date : %s\nmessage : %s\n' "$msg_date" "$msg" > $dossier_messages/msg_maj
+		chmod 666 $dossier_messages/msg_maj
+	else
+		user_message_notification notify-send "`printf '%b' "$msg"`" "dialog-information" "15000" &
+	fi
+}
+
+info_message_rm(){
+	[ -n "$dossier_messages" ] && rm -f $dossier_messages/msg_maj
+	[ -n "$dossier_questions" ] && rm -f $dossier_questions/msg_maj
+}
+
+# Report au lendemain midi / Postponed to the next day at noon
+info_message(){
+	message_utilisateur "`date -d "+1 day" +%d/%m/%Y`" "`t "Suite à l'impossibilité d'effectuer les mises à jour hier soir,\ncelles-ci ont été reprogrammées ce jour entre 12h et 14h.\n \nPensez à laisser votre poste allumé et les applications fermées." "As the updates could not be installed last night,\nthey have been rescheduled today between 12:00 and 14:00.\n \nPlease leave your computer on and your applications closed."`"
+}
+
+# Fin d'installation / End of installation
+# info_message_fin "+1 day" (soir / evening) ou / or "" (midi / noon)
+info_message_fin(){
+	message_utilisateur "`date ${1:+-d "$1"} +%d/%m/%Y`" "`t "Mises à jour effectuées avec succès !" "Updates installed successfully!"`"
+}
+
+user_message_notification(){
+	# $1 : notify-send ou kdialog ; $2 : message ; $3 : icône ou type de kdialog ; $4 : durée (notify-send)
+	# $1: notify-send or kdialog; $2: message; $3: icon or kdialog type; $4: duration (notify-send)
+	local display=":$(ls /tmp/.X11-unix/* 2>/dev/null | sed 's#/tmp/.X11-unix/X##' | head -n 1)"
+	local user=$(who | grep '('$display')' | awk '{print $1}' | head -n 1)
+	[ -n "$user" ] || { echo "$2" ; return 0 ; }
+	local uid=$(id -u $user)
+	case $1 in
+		notify-send)
+			sudo -u $user DISPLAY=$display DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus notify-send -t $4 "$2" --icon=$3
+		;;
+		kdialog)
+			sudo -u $user DISPLAY=$display DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus kdialog $3 "$2"
+		;;
+		*)
+			echo "$2"
+		;;
+	esac
+}
+
+waiting(){
+	local i=0
+	while [ $i -lt $1 ]
+	do
+		i=$(($i+1))
+		echo "$i"
+		sleep 1
+	done
+}
+
+# Retire l'ancienne version de LibreOffice quand deux versions sont installées
+# Removes the old LibreOffice version when two versions are installed
+nettoyer_libreoffice(){
+	local lo_old_vers lo_vers_actuel lo_rem_vers p
+	[ `dpkg -l | grep libreoffice | grep "Brand module" | wc -l` -gt 1 ] || return 0
+	lo_old_vers="`dpkg -l | grep libreoffice | grep "Brand module" | awk '{ print $2 }' | sed 's/libreoffice//g' | sort -V | head -n 1`"
+	lo_vers_actuel="`dpkg -l | grep libreoffice-updater | awk '{ print $NF }'`"
+	if [ "$lo_old_vers" == "$lo_vers_actuel" ]
+	then
+		lo_rem_vers="`dpkg -l | grep libreoffice | grep "Brand module" | awk '{ print $2 }' | sed 's/libreoffice//g' | sort -V | tail -n 1`"
+	else
+		lo_rem_vers="$lo_old_vers"
+	fi
+	log "`t "Suppression de la version de LibreOffice $lo_rem_vers" "Removing LibreOffice version $lo_rem_vers"`"
+	apt -y remove libreoffice$lo_rem_vers*
+	for p in $paquets_reconfig_libreoffice
+	do
+		dpkg -s "$p" > /dev/null 2>&1 && dpkg-reconfigure "$p"
+	done
+}
+
+# Paquets partiellement installés : listés pour le mail / Partially installed packages: listed for the mail
+lister_paquets_partiels(){
+	local pkg
+	for pkg in $(dpkg -l | grep "^iF" | awk '{ print $2 }')
+	do
+		echo "`t "Erreur lors de l'installation de ${pkg%%:*} (action manuelle requise !!)" "Error while installing ${pkg%%:*} (manual action required!!)"`" >> /tmp/list.mail
+	done
+}
+
+##############################################################################
+# Écran de connexion / Login screen
+##############################################################################
+
+# Date de la dernière mise à jour installée (la plus récente publication des deux dépôts enregistrée), JJ-MM-AAAA
+# Date of the last installed update (most recent recorded publication of both repositories), DD-MM-YYYY
+date_derniere_maj(){
+	local d
+	d="`cat $updatefolder/reposerial_custom $updatefolder/reposerial_main 2>/dev/null | grep -o '[0-9]\{14\}' | grep -v '^0\{14\}$' | sort | tail -n 1`"
+	[ -n "$d" ] && echo "${d:6:2}-${d:4:2}-${d:0:4}"
+}
+
+# Texte de l'écran de connexion : « 24.04 - V 0.2.4 - MAJ : 19-11-2026 »
+# Login screen text: "24.04 - V 0.2.4 - UPD : 19-11-2026"
+texte_ecran_sddm(){
+	local version="" date_maj texte
+	if [ -n "$fichier_version_poste" ] && [ -r "$fichier_version_poste" ]
+	then
+		version="`grep -m1 -i 'version' "$fichier_version_poste" | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1`"
+		[ -n "$version" ] && version="V $version"
+	fi
+	date_maj="`date_derniere_maj`"
+	texte="$ubuntunumversion"
+	[ -n "$version" ] && texte="$texte - $version"
+	[ -n "$date_maj" ] && texte="$texte - `t "MAJ" "UPD"` : $date_maj"
+	echo "$texte"
+}
+
+# Ligne d'information du thème : « text: "24.04 - ..." » ou toute ligne text: contenant « MAJ » / « UPD »
+# Theme information line: 'text: "24.04 - ..."' or any text: line containing "MAJ" / "UPD"
+motif_ligne_sddm='text: *"([0-9]{2}\.[0-9]{2}(\.[0-9]+)? - [^"]*|[^"]*(MAJ|UPD)[^"]*)"'
+
+# Écrit le texte dans les Clock.qml du thème (ligne d'information existante seulement)
+# Writes the text in the theme Clock.qml files (existing information line only)
+maj_ecran_sddm(){
+	local texte texte_sed f
+	[ -n "$sddm_theme" ] && [ -d "$sddm_theme/components" ] || return 0
+	texte="`texte_ecran_sddm`"
+	for f in Clock.qml Clock.qml-ini Clock.qml-maj
+	do
+		f="$sddm_theme/components/$f"
+		[ -e "$f" ] || continue
+		if ! grep -qE "$motif_ligne_sddm" "$f"
+		then
+			log "`t "Écran de connexion : pas de ligne de version dans $f, inchangé" "Login screen: no version line in $f, unchanged"`"
+		elif ! grep -qF "\"$texte\"" "$f"
+		then
+			texte_sed="$(printf '%s' "$texte" | sed 's/[&\\#]/\\&/g')"
+			sed -E -i "s#(text: *\")([0-9]{2}\.[0-9]{2}(\.[0-9]+)? - [^\"]*|[^\"]*(MAJ|UPD)[^\"]*)(\")#\1${texte_sed}\5#" "$f"
+			log "`t "Écran de connexion : « $texte » dans $f" "Login screen: '$texte' in $f"`"
+		fi
+	done
+}
+
+# Fichier de configuration du thème (theme.conf.user, sinon theme.conf) / Theme configuration file
+conf_theme_sddm(){
+	if [ -e "$sddm_theme/theme.conf.user" ]
+	then
+		echo "$sddm_theme/theme.conf.user"
+	elif [ -e "$sddm_theme/theme.conf" ]
+	then
+		echo "$sddm_theme/theme.conf"
+	fi
+}
+
+# Écran de connexion « mise à jour en cours » (maj) ou habituel (normal)
+# "Update in progress" (maj) or usual (normal) login screen
+ecran_sddm(){
+	local conf
+	[ -n "$sddm_theme" ] && [ -d "$sddm_theme" ] || return 0
+	conf="`conf_theme_sddm`"
+	if [ "$1" == "maj" ]
+	then
+		[ -n "$conf" ] && [ -n "$sddm_fond_normal" ] && [ -n "$sddm_fond_maj" ] && sed -i "s#$sddm_fond_normal#$sddm_fond_maj#g" "$conf"
+		[ -e "$sddm_theme/components/Clock.qml-maj" ] && cp "$sddm_theme/components/Clock.qml-maj" "$sddm_theme/components/Clock.qml"
+	else
+		[ -n "$conf" ] && [ -n "$sddm_fond_normal" ] && [ -n "$sddm_fond_maj" ] && sed -i "s#$sddm_fond_maj#$sddm_fond_normal#g" "$conf"
+		[ -e "$sddm_theme/components/Clock.qml-ini" ] && cp "$sddm_theme/components/Clock.qml-ini" "$sddm_theme/components/Clock.qml"
+	fi
+}
+
+##############################################################################
+# Dépôts / Repositories
+##############################################################################
+
+# Type de dépôt du poste, d'après la dernière ligne de sources.list : testing ou stable
+# Repository type of the computer, from the last line of sources.list: testing or stable
+repo_type_poste(){
+	case "`tail -n 1 /etc/apt/sources.list 2>/dev/null | sed 's/#//g'`" in
+		testing*|proxy*) echo "testing" ;;
+		*) echo "stable" ;;
+	esac
+}
+
+# Écriture de sources.list par le script (repli si admin-repository.sh de cerebro-cli est absent ou n'a rien
+# écrit) : même contenu que cerebro-cli, signed-by sur la ligne custom si le trousseau valide le dépôt.
+# sources.list written by the script (fallback when cerebro-cli admin-repository.sh is missing or wrote
+# nothing): same content as cerebro-cli, signed-by on the custom line when the keyring validates the repository.
+write_sources_local(){
+	local repo="$1" tag="$2" custom_opt=""
+	if [ "$keyring_mode" != "off" ] && [ -s "$keyring_file" ]
+	then
+		if type custom_inrelease_valid > /dev/null 2>&1
+		then
+			custom_inrelease_valid "$repo" "$keyring_file" && custom_opt="[signed-by=$keyring_file] "
+		elif grep -q "signed-by=$keyring_file" /etc/apt/sources.list 2>/dev/null
+		then
+			custom_opt="[signed-by=$keyring_file] "
+		fi
+	fi
+	log "`t "Écriture de sources.list par le script : $repo ($tag)" "sources.list written by the script: $repo ($tag)"` ${custom_opt:+signed-by}"
+	echo "deb http://$repo/ubuntu/local $ubuntuversion main restricted
+deb http://$repo/ubuntu/local $ubuntuversion-updates main restricted
+deb http://$repo/ubuntu/local $ubuntuversion universe
+deb http://$repo/ubuntu/local $ubuntuversion-updates universe
+deb http://$repo/ubuntu/local $ubuntuversion multiverse
+deb http://$repo/ubuntu/local $ubuntuversion-updates multiverse
+deb http://$repo/ubuntu/local $ubuntuversion-backports main restricted universe multiverse
+deb http://$repo/ubuntu/local $ubuntuversion-security main restricted
+deb http://$repo/ubuntu/local $ubuntuversion-security universe
+deb http://$repo/ubuntu/local $ubuntuversion-security multiverse
+deb ${custom_opt}http://$repo/ubuntu/local-custom-$ubuntuversion $ubuntuversion custom
+#$tag" > /etc/apt/sources.list
+}
+
+# Mise à plat de sources.list : réécriture par admin-repository.sh de cerebro-cli, contrôle, repli local
+# Normalizes sources.list: rewritten by cerebro-cli admin-repository.sh, checked, local fallback
+source_list(){
+	local type_poste="`repo_type_poste`" repo
+	[ "$type_poste" == "testing" ] && repo="$testing_repo" || repo="$stable_repo"
+	if [ -e "$policy_admin/admin-repository.sh" ] && [ "`tail -n 1 /etc/apt/sources.list 2>/dev/null | sed 's/#//g'`" != "proxy" ]
+	then
+		log "`t "Réécriture de sources.list par cerebro-cli (admin-repository.sh)" "sources.list rewritten by cerebro-cli (admin-repository.sh)"`"
+		# Sans historique, admin-repository.sh réécrit le fichier / Without history, admin-repository.sh rewrites the file
+		removing $cerebro_cli_dir/tmp/repository/hist
+		/bin/bash "$policy_admin/admin-repository.sh" >> $logfile 2>&1
+	fi
+	if [ "`tail -n 1 /etc/apt/sources.list 2>/dev/null`" == "#$type_poste" ] \
+		&& grep -q "^deb .*http://$repo/ubuntu/local-custom-$ubuntuversion $ubuntuversion custom" /etc/apt/sources.list
+	then
+		log "sources.list OK (`grep -c '^deb ' /etc/apt/sources.list` `t "lignes" "lines"`, `grep -q 'signed-by=' /etc/apt/sources.list && t "avec" "with" || t "sans" "without"` signed-by)"
+	else
+		write_sources_local "$repo" "$type_poste"
+	fi
+	apt update
+}
+
+# Reprise d'une installation interrompue : dpkg --configure -a, réinstallation des paquets marqués « à
+# réinstaller », puis dpkg --configure -a de nouveau.
+# Resumes an interrupted installation: dpkg --configure -a, reinstallation of the packages marked
+# "reinstall required", then dpkg --configure -a again.
+reprise_dpkg(){
+	local p a_reinstaller
+	log "`t "Reprise de l'installation interrompue : dpkg --configure -a" "Resuming the interrupted installation: dpkg --configure -a"`"
+	dpkg --configure -a --force-confdef --force-confold >> $logfile 2>&1
+	a_reinstaller="`dpkg-query -W -f='${db:Status-Abbrev} ${binary:Package}\n' 2>/dev/null | awk 'substr($1,3,1) == "R" { print $2 }' | tr '\n' ' '`"
+	for p in $a_reinstaller
+	do
+		log "`t "Réinstallation de $p (marqué à réinstaller par dpkg)" "Reinstalling $p (marked for reinstallation by dpkg)"`"
+		echo "`t "Réinstallation de $p (marqué à réinstaller par dpkg)" "Reinstalling $p (marked for reinstallation by dpkg)"`" >> /tmp/list.mail
+		apt-get install -y --reinstall -o Dir::Cache::archives="$apt_cache_tmp_dir" -o DPkg::options::="--force-confdef" -o DPkg::options::="--force-confold" "$p" >> $logfile 2>&1
+	done
+	dpkg --configure -a --force-confdef --force-confold >> $logfile 2>&1
+	log "`t "Reprise terminée : $(dpkg --audit 2>/dev/null | grep -c '^ [a-z0-9]') paquet(s) encore signalé(s) par dpkg --audit" "Resume done: $(dpkg --audit 2>/dev/null | grep -c '^ [a-z0-9]') package(s) still reported by dpkg --audit"`"
+}
+
+# Cache des paquets : root, 755 ; partial/ réservé à _apt / Package cache: root, 755; partial/ reserved for _apt
+creer_cache_apt(){
+	mkdir -p $apt_cache_tmp_dir/partial
+	chown root:root $apt_cache_tmp_dir
+	chmod 755 $apt_cache_tmp_dir
+	if getent passwd _apt > /dev/null
+	then
+		chown _apt:root $apt_cache_tmp_dir/partial
+		chmod 700 $apt_cache_tmp_dir/partial
+	fi
+}
+
+##############################################################################
+# Installation des mises à jour / Installing the updates
+##############################################################################
+
+# Une passe de dist-upgrade hors ligne depuis le cache ; code d'apt dans rc_maj
+# One offline dist-upgrade pass from the cache; apt code in rc_maj
+passe_dist_upgrade(){
+	export DEBIAN_FRONTEND=noninteractive
+	yes '' | apt -y -o Dir::Cache::archives="$apt_cache_tmp_dir" -o DPkg::options::="--force-confdef" -o DPkg::options::="--force-confold" dist-upgrade >> $logfile
+	rc_maj=${PIPESTATUS[1]}
+}
+
+nb_paquets_a_jour(){
+	apt list --upgradable 2>/dev/null | sed "/`echo $frozen_packages | sed 's/ /\\\|/g'`/d" | sed '/En train de lister\|Listing/d' | wc -l
+}
+
+fonc_upgrade(){
+	local nb_upgradable_pkg_ini nb_upgradable_pkg_ap root_disk audit_dpkg maj_ok f prog
+	if [ ! -e $fichier_upgrade ]
+	then
+		log "`t "Pas de mise à jour à faire" "No update to install"`"
+		return 0
+	fi
+	if [ $dev_prod == "dev" ] && [ "$dev_simulation" == "oui" ]
+	then
+		log "`t "Mode dev, simulation : aucune installation (dev_simulation=oui)" "Dev mode, simulation: nothing installed (dev_simulation=oui)"`"
+		dev_prod_upgrade
+	else
+		[ $dev_prod == "dev" ] && log "`t "Mode dev : installation réelle (dev_simulation=non)" "Dev mode: real installation (dev_simulation=non)"`"
+		if [ -n "$hote_interne" ]
+		then
+			if hote_interne_joignable
+			then
+				log "`t "Hôte interne $hote_interne joignable" "Internal host $hote_interne reachable"`"
+			elif vpn_actif
+			then
+				log "`t "VPN actif" "VPN up"` (`vpn_interface`)"
+			elif [ -n "$commande_relance_vpn" ]
+			then
+				log "`t "Relance du VPN" "Restarting the VPN"` : $commande_relance_vpn"
+				$commande_relance_vpn
+			fi
+		fi
+		ecran_sddm maj
+		log "`t "Installation des mises à jour" "Installing the updates"`"
+		user_message_notification kdialog "`t "La mise à jour du poste va commencer dans 60 secondes, merci de fermer tous les programmes !" "The computer update starts in 60 seconds, please close all programs!"`" "--msgbox" &
+		waiting 50
+		user_message_notification notify-send "`t "Les mises à jour commencent dans 10 secondes" "The updates start in 10 seconds"`" "emblem-important" "5000" &
+		waiting 10
+		user_message_notification kdialog "`t "La mise à jour du poste commence, merci de ne pas toucher celui-ci jusqu'à son arrêt !" "The computer update is starting, please do not touch it until it shuts down!"`" "--msgbox" &
+		waiting 2
+		log "`t "Arrêt des programmes" "Stopping programs"`"
+		for prog in soffice $web_brower
+		do
+			pkill -9 -f "$prog" 2> /dev/null
+		done
+		log "`t "Arrêt des services" "Stopping services"`"
+		service network-manager stop
+		service openvpn stop
+		service sssd stop
+		service sddm restart
+		log "`t "Réglage de systemd" "systemd settings"`"
+		systemctl disable systemd-networkd-wait-online.service
+		systemctl disable NetworkManager-wait-online.service
+		systemctl stop fwupd.service
+		systemctl disable fwupd.service
+		systemctl mask fwupd.service
+		# Pas de mise en veille pendant l'installation / No sleep during the installation
+		systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
+		nb_upgradable_pkg_ini="`nb_paquets_a_jour`"
+		export DEBIAN_FRONTEND=noninteractive
+		log "`t "Suppression des anciens noyaux" "Removing old kernels"`"
+		apt -y purge $(dpkg -l | egrep 'linux-(image|headers)-[0-9]' | cut -d' ' -f3 | grep -v $(uname -r | cut -d- -f1,2) | cut -d- -f-4 | sort -t- -k3,4 | uniq | head -n-2)
+		log "`t "Suppression des paquets inutilisés" "Removing unused packages"`"
+		apt -y autoremove
+		log "`t "Préparation de Grub" "Preparing Grub"`"
+		root_disk=$(lsblk -no pkname $(df / | tail -1 | awk '{print $1}'))
+		echo "grub-pc grub-pc/install_devices multiselect /dev/$root_disk" | debconf-set-selections
+		log "`t "Mise à jour globale" "Full upgrade"`"
+		passe_dist_upgrade
+		log "`t "Vérification des installations de LibreOffice" "Checking LibreOffice installations"`"
+		nettoyer_libreoffice
+		log "`t "Vérification des paquets partiellement installés" "Checking partially installed packages"`"
+		lister_paquets_partiels
+		nb_upgradable_pkg_ap="`nb_paquets_a_jour`"
+		log "`t "Nombre de mises à jour : avant $nb_upgradable_pkg_ini - après $nb_upgradable_pkg_ap" "Number of updates: before $nb_upgradable_pkg_ini - after $nb_upgradable_pkg_ap"`"
+		if [ "${rc_maj:-1}" -ne 0 ] || [ -n "`dpkg --audit 2>/dev/null`" ]
+		then
+			log "`t "Première passe en erreur (code apt ${rc_maj:-?}) : reprise avant la passe suivante" "First pass failed (apt code ${rc_maj:-?}): resuming before the next pass"`"
+			echo "`t "Première passe d'installation en erreur (code apt ${rc_maj:-?}), reprise automatique" "First installation pass failed (apt code ${rc_maj:-?}), automatic resume"`" >> /tmp/list.mail
+			reprise_dpkg
+		fi
+		if [ $nb_upgradable_pkg_ap -gt 0 ] || [ "${rc_maj:-1}" -ne 0 ]
+		then
+			log "`t "Deuxième passe d'installation" "Second installation pass"`"
+			passe_dist_upgrade
+			nettoyer_libreoffice
+		fi
+		nb_upgradable_pkg_ap="`nb_paquets_a_jour`"
+		log "`t "Nombre de mises à jour : avant $nb_upgradable_pkg_ini - après la 2e passe $nb_upgradable_pkg_ap" "Number of updates: before $nb_upgradable_pkg_ini - after the 2nd pass $nb_upgradable_pkg_ap"`"
+		if [ "${rc_maj:-1}" -ne 0 ] || [ -n "`dpkg --audit 2>/dev/null`" ]
+		then
+			log "`t "Deuxième passe en erreur (code apt ${rc_maj:-?}) : nouvelle reprise" "Second pass failed (apt code ${rc_maj:-?}): resuming again"`"
+			reprise_dpkg
+		fi
+		if [ $nb_upgradable_pkg_ap -gt 0 ] || [ "${rc_maj:-1}" -ne 0 ]
+		then
+			passe_dist_upgrade
+		fi
+		# Bilan : apt sans erreur à la dernière passe et aucun paquet à moitié installé (les mises à jour
+		# progressives d'Ubuntu restent listées sans être installables : leur nombre n'est pas un critère)
+		# Result: apt without error at the last pass and no half-installed package (Ubuntu phased updates
+		# stay listed without being installable: their number is not a criterion)
+		audit_dpkg="`dpkg --audit 2>/dev/null`"
+		if [ "${rc_maj:-1}" -eq 0 ] && [ -z "$audit_dpkg" ]
+		then
+			maj_ok=1
+			log "`t "Installation réussie (code apt $rc_maj, $nb_upgradable_pkg_ap paquet(s) encore listé(s))" "Installation succeeded (apt code $rc_maj, $nb_upgradable_pkg_ap package(s) still listed)"`"
+		else
+			maj_ok=0
+			log "`t "ÉCHEC de l'installation (code apt ${rc_maj:-?})" "Installation FAILED (apt code ${rc_maj:-?})"`"
+			{
+				t "ÉCHEC de l'installation des mises à jour (code apt ${rc_maj:-?})" "Update installation FAILED (apt code ${rc_maj:-?})"; echo
+				[ -n "$audit_dpkg" ] && echo "$audit_dpkg"
+				echo ""
+				t "Le poste n'est PAS éteint : réseau, OpenVPN et sssd redémarrés pour une intervention à distance." "The computer is NOT shut down: network, OpenVPN and sssd restarted for remote work."; echo
+				t "Paquets téléchargés conservés dans $apt_cache_tmp_dir. Reprise manuelle : sudo dpkg --configure -a" "Downloaded packages kept in $apt_cache_tmp_dir. Manual resume: sudo dpkg --configure -a"; echo
+				t "Détail de l'installation : $logfile" "Installation details: $logfile"; echo
+			} >> /tmp/list.mail
+			echo "Subject: `t "Mise à jour auto sur $HOSTNAME, installation en ERREUR !!" "Automatic update on $HOSTNAME, installation FAILED!!"`" | cat - /tmp/list.mail | sendmail -f "$from_admin_mail" $to_admin_mail
+			rm -f /tmp/list.mail
+		fi
+		if [ $maj_ok -eq 1 ]
+		then
+			log "`t "Nettoyage" "Cleaning up"`"
+			removing $apt_cache_tmp_dir/apt-cache.sig
+			apt -o Dir::Cache::archives="$apt_cache_tmp_dir" clean
+			# Numéros de série des dépôts : enregistrés maintenant que l'installation a réussi
+			# Repository serials: recorded now that the installation succeeded
+			for f in reposerial_custom reposerial_main
+			do
+				if [ -s $updatefolder/$f.attente ]
+				then
+					mv $updatefolder/$f.attente $updatefolder/$f
+					chmod 644 $updatefolder/$f
+					log "`t "$f enregistré" "$f recorded"` : `cat $updatefolder/$f`"
+				fi
+			done
+		fi
+		rm -f $fichier_upgrade
+		echo "0" > $fichier_report
+		ecran_sddm normal
+		maj_ecran_sddm
+		# Notification de Cerebro après une installation réussie ; réseau arrêté : en attente si elle échoue
+		# Cerebro notification after a successful installation; network stopped: queued if it fails
+		if [ $maj_ok -eq 1 ]
+		then
+			date '+%d/%m/%Y %H:%M' > $fichier_notif_cerebro
+			notif_cerebro
+		fi
+		removing $updatefolder/update
+		removing $updatefolder/update-notify
+		systemctl unmask sleep.target suspend.target hibernate.target hybrid-sleep.target
+		info_message_rm
+		if [ $maj_ok -eq 1 ]
+		then
+			log "`t "Arrêt du poste" "Shutting the computer down"`"
+			shutdown -h now
+		else
+			# Échec : un poste dont systemd, udev ou l'initramfs ne sont pas configurés risque de ne plus démarrer.
+			# Il reste allumé et joignable ; les paquets téléchargés sont gardés.
+			# Failure: a computer whose systemd, udev or initramfs are not configured may no longer boot.
+			# It stays on and reachable; the downloaded packages are kept.
+			log "`t "Installation en échec : poste laissé allumé, réseau, OpenVPN et sssd redémarrés, cache conservé" "Installation failed: computer left on, network, OpenVPN and sssd restarted, cache kept"`"
+			service network-manager start
+			service openvpn start
+			service sssd start
+			user_message_notification kdialog "`t "La mise à jour du poste a rencontré un problème. Le service informatique est prévenu : merci de ne pas éteindre le poste." "The computer update ran into a problem. IT has been notified: please do not turn the computer off."`" "--msgbox" &
+		fi
+	fi
+	jour="1"
+	cron_setup midi
+	jour="1"
+	cron_setup
+}
+
+##############################################################################
+# Planification / Scheduling
+##############################################################################
+
+incron_setup(){
+	mkdir -p "`dirname $incron_root`"
+	if ! grep -q "$nom_script" $incron_root 2>/dev/null
+	then
+		echo "$updatefolder/incron IN_CLOSE_WRITE $script_installe -update" >> $incron_root
+		chmod 600 $incron_root
+		incrontab --reload > /dev/null 2>&1
+	fi
+}
+
+# Contenu de référence de /etc/crontab (cron_setup et -repair) / Reference content of /etc/crontab
+crontab_modele(){
+	echo "# /etc/crontab: system-wide crontab
+# Unlike any other crontab you don't have to run the crontab
+# command to install the new version when you edit this file
+# and files in /etc/cron.d. These files also have username fields,
+# that none of the other crontabs do.
+
+SHELL=/bin/sh
+MAILTO=$to_admin_mail
+# You can also override PATH, but by default, newer versions inherit it from the environment
+#PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Example of job definition:
+# .---------------- minute (0 - 59)
+# |  .------------- hour (0 - 23)
+# |  |  .---------- day of month (1 - 31)
+# |  |  |  .------- month (1 - 12) OR jan,feb,mar,apr ...
+# |  |  |  |  .---- day of week (0 - 6) (Sunday=0 or 7) OR sun,mon,tue,wed,thu,fri,sat
+# |  |  |  |  |
+# *  *  *  *  * user-name command to be executed
+17 *    * * *   root    cd / && run-parts --report /etc/cron.hourly
+25 6    * * *   root    test -x /usr/sbin/anacron || { cd / && run-parts --report /etc/cron.daily; }
+47 6    * * 7   root    test -x /usr/sbin/anacron || { cd / && run-parts --report /etc/cron.weekly; }
+52 6    1 * *   root    test -x /usr/sbin/anacron || { cd / && run-parts --report /etc/cron.monthly; }
+#
+" > "${1:-$cronfile}"
+}
+
+# Ligne de planification / Schedule line: ligne_cron minute heure jour action
+ligne_cron(){
+	echo "$1 $2 * * $3 root /bin/bash $script_installe $4 >> $logfile 2>&1"
+}
+
+# Planification dans $maj_cronfile ; $jour (1-7) choisi par l'appelant
+# Schedule in $maj_cronfile; $jour (1-7) chosen by the caller
+# cron_setup midi | midi_upgrade | soir (défaut / default)
+cron_setup(){
+	local min heure j
+	log "`t "Planification" "Scheduling"`"
+	if [ ! -e $maj_cronfile ]
+	then
+		min=$(($RANDOM % 30))
+		{ ligne_cron $min 12 1 -update ; ligne_cron $min 22 1 -upgrade ; } > $maj_cronfile
+		chmod 644 $maj_cronfile
+	fi
+	# /etc/crontab réécrit s'il ne confie pas les tâches à anacron ou s'il planifie aussi ce script
+	# /etc/crontab rewritten when it does not leave the jobs to anacron or also schedules this script
+	if ! grep -q anacron $cronfile 2>/dev/null || grep -q "$nom_script" $cronfile 2>/dev/null
+	then
+		crontab_modele
+	fi
+	min=$(($RANDOM % 30))
+	case $1 in
+		midi)
+			heure=${heures_midi[ $RANDOM % ${#heures_midi[@]} ]}
+			j="${jour:-1}"
+			[ "$j" -gt 4 ] && j=1
+			sed -i "/$nom_script -update/d" $maj_cronfile
+			ligne_cron $min $heure $j -update >> $maj_cronfile
+			log "`t "Recherche des mises à jour planifiée" "Update search scheduled"` : $min $heure * * $j"
+		;;
+		midi_upgrade)
+			heure="13"
+			j="`date +%u`"
+			[ "$j" -gt 4 ] && j=1
+			sed -i "/$nom_script -update/d" $maj_cronfile
+			ligne_cron $min $heure $j -upgrade >> $maj_cronfile
+			log "`t "Installation du midi planifiée" "Midday installation scheduled"` : $min $heure * * $j"
+		;;
+		*)
+			heure=${heures_soir[ $RANDOM % ${#heures_soir[@]} ]}
+			j="${jour:-1}"
+			sed -i "/$nom_script -upgrade/d" $maj_cronfile
+			ligne_cron $min $heure $j -upgrade >> $maj_cronfile
+			log "`t "Installation du soir planifiée" "Evening installation scheduled"` : $min $heure * * $j"
+		;;
+	esac
+	cat $maj_cronfile >> $logfile
+}
+
+##############################################################################
+# Recherche et téléchargement / Search and download
+##############################################################################
+
+# Vérifie la présence de mises à jour (numéros de série des dépôts publiés par Cerebro)
+# Checks for updates (repository serials published by Cerebro)
+update_chek(){
+	local tping depot repo_type
+	[ "`repo_type_poste`" == "testing" ] && depot="$testing_repo" || depot="$stable_repo"
+	tping=`fping -t 500 $depot 2>/dev/null | awk '{ print $NF }' | head -n 1`
+	[ -n "$tping" ] || tping="unreachable"
+	if [ "$tping" != "alive" ]
+	then
+		log "`t "Dépôt $depot injoignable (fping : $tping) : recherche des mises à jour impossible" "Repository $depot unreachable (fping: $tping): cannot look for updates"`"
+	else
+		notif_cerebro
+		user_message_notification notify-send "`t "Vérification des mises à jour" "Checking for updates"`" "backup" "5000" &
+		if [ ! -e $updatefolder/update ]
+		then
+			repo_type="`repo_type_poste`"
+			# Une réponse sans date (distribution inconnue de Cerebro, Cerebro injoignable) est ignorée : l'ancien
+			# numéro est gardé, pour ne pas masquer les mises à jour suivantes.
+			# An answer without a date (distribution unknown to Cerebro, Cerebro unreachable) is ignored: the old
+			# serial is kept, so that the next updates are not hidden.
+			log "`t "Numéro de série du dépôt personnalisé" "Custom repository serial"` : $chk_url/update_${repo_type}_custom/$dist_name"
+			repo_serial_custom="`cerebro_get "$chk_url/update_${repo_type}_custom/$dist_name"`"
+			if serial_valide "$repo_serial_custom"
+			then
+				if [ ! -s $updatefolder/reposerial_custom ] || [ "`cat $updatefolder/reposerial_custom`" != "`echo $repo_serial_custom`" ]
+				then
+					update_rep=1
+				fi
+			else
+				log "`t "ATTENTION : pas de date pour le dépôt personnalisé ($dist_name absent de « OS pris en charge » dans Cerebro ?)" "WARNING: no date for the custom repository ($dist_name missing from 'Supported OS' in Cerebro?)"` - '${repo_serial_custom:0:80}'"
+				repo_serial_custom="`cat $updatefolder/reposerial_custom 2>/dev/null`"
+			fi
+			log "`t "Numéro de série du dépôt principal" "Main repository serial"` : $chk_url/update_$repo_type/-"
+			repo_serial="`cerebro_get "$chk_url/update_$repo_type/-"`"
+			if serial_valide "$repo_serial"
+			then
+				if [ ! -s $updatefolder/reposerial_main ] || [ "`cat $updatefolder/reposerial_main`" != "`echo $repo_serial`" ]
+				then
+					update_rep=1
+					user_message_notification notify-send "`t "Mises à jour trouvées..." "Updates found..."`" "backup" "5000" &
+					log "`t "Installation prévue !!" "Installation planned!!"`"
+				fi
+			else
+				log "`t "ATTENTION : pas de date pour le dépôt principal update_$repo_type" "WARNING: no date for the main repository update_$repo_type"` - '${repo_serial:0:80}'"
+				repo_serial="`cat $updatefolder/reposerial_main 2>/dev/null`"
+			fi
+		fi
+	fi
+	if [ "$update_rep" -eq 0 ]
+	then
+		user_message_notification notify-send "`t "Pas de mise à jour trouvée" "No update found"`" "backup" "5000" &
+		removing $updatefolder/update
+		log "`t "Pas de mise à jour trouvée" "No update found"`"
+	fi
+}
+
+# Télécharge les mises à jour / Downloads the updates
+update_upload(){
+	local rc_apt ret
+	source_list
+	[ -e $apt_cache_tmp_dir ] || creer_cache_apt
+	if [ $update_rep -eq 1 ]
+	then
+		log "`t "Téléchargement des paquets" "Downloading packages"`"
+		user_message_notification notify-send "`t "Récupération des informations système pour la mise à jour" "Collecting system information for the update"`" "emblem-important" "5000" &
+		# Sources supplémentaires retirées ; celles de Cerebro (cerebro*) sont gardées
+		# Extra sources removed; Cerebro ones (cerebro*) are kept
+		find /etc/apt/sources.list.d -mindepth 1 -maxdepth 1 ! -name 'cerebro*' -exec rm -rf {} +
+		apt update
+		user_message_notification notify-send "`t "Récupération des mises à jour" "Downloading the updates"`" "backup" "5000" &
+		apt --download-only -y -o Dir::Cache::archives="$apt_cache_tmp_dir" dist-upgrade 2> /tmp/erreurs.log
+		rc_apt=$?
+		ret="`grep -c 404 /tmp/erreurs.log`"
+		# Toute erreur d'apt compte (réseau, signature, disque plein...)
+		# Any apt error counts (network, signature, full disk...)
+		if [ "$ret" -eq 0 ] && [ $rc_apt -ne 0 ]
+		then
+			ret="apt-$rc_apt"
+		fi
+		[ "$ret" != "0" ] && cat /tmp/erreurs.log >> /tmp/list.mail
+		rm -f /tmp/erreurs.log
+		if [ "$ret" == "0" ]
+		then
+			log "`t "Téléchargement des mises à jour OK" "Update download OK"`"
+			touch $apt_cache_tmp_dir/apt-cache.sig
+		else
+			log "`t "ERREUR lors du téléchargement des mises à jour !! $ret" "ERROR while downloading the updates!! $ret"`"
+			t "ERREUR lors du téléchargement des mises à jour !!" "ERROR while downloading the updates!!" >> /tmp/list.mail
+			echo "Subject: `t "Mise à jour auto sur $HOSTNAME, en ERREUR !!" "Automatic update on $HOSTNAME, FAILED!!"`" | cat - /tmp/list.mail | sendmail -f "$from_admin_mail" $to_admin_mail
+			rm -f /tmp/list.mail
+			removing $updatefolder/update
+			rm -rf $apt_cache_tmp_dir/*
+			exit 1
+		fi
+		# Numéros de série en attente : enregistrés seulement après une installation réussie (fonc_upgrade)
+		# Pending serials: recorded only after a successful installation (fonc_upgrade)
+		if serial_valide "$repo_serial_custom" && [ "`cat $updatefolder/reposerial_custom 2>/dev/null`" != "$repo_serial_custom" ]
+		then
+			echo $repo_serial_custom > $updatefolder/reposerial_custom.attente
+		fi
+		if serial_valide "$repo_serial" && [ "`cat $updatefolder/reposerial_main 2>/dev/null`" != "$repo_serial" ]
+		then
+			echo $repo_serial > $updatefolder/reposerial_main.attente
+		fi
+		user_message_notification notify-send "`t "Système prêt pour la mise à jour" "System ready for the update"`" "answer-correct" "5000" &
+		touch $fichier_upgrade
+	fi
+}
+
+##############################################################################
+# Vérification de l'installation (option -check)
+#   1. cerebro-cli : exécution à l'ouverture de session (PAM, incron, autostart)
+#   2. Script de mise à jour : installation (cron.d, incron, dossiers, cache)
+#   3. Cohérence de /etc/crontab
+# Ne modifie rien. Code retour : 0 correct, 1 avertissements, 2 erreurs.
+# Installation check (-check option)
+#   1. cerebro-cli: run at login (PAM, incron, autostart)
+#   2. Update script: installation (cron.d, incron, folders, cache)
+#   3. /etc/crontab consistency
+# Changes nothing. Exit code: 0 correct, 1 warnings, 2 errors.
+##############################################################################
+
+chk_section(){
+	echo ""
+	echo "=== $1 ==="
+	log_file_only "`t "VÉRIFICATION" "CHECK"` === $1 ==="
+}
+chk_ok(){
+	nb_ok=$((nb_ok+1))
+	echo "  [OK]        $1"
+	log_file_only "`t "VÉRIFICATION" "CHECK"` OK : $1"
+}
+chk_att(){
+	nb_att=$((nb_att+1))
+	echo "  [`t "ATTENTION" "WARNING"`] $1"
+	log_file_only "`t "VÉRIFICATION" "CHECK"` `t "ATTENTION" "WARNING"` : $1"
+}
+chk_err(){
+	nb_err=$((nb_err+1))
+	echo "  [`t "ERREUR" "ERROR"`]    $1"
+	log_file_only "`t "VÉRIFICATION" "CHECK"` `t "ERREUR" "ERROR"` : $1"
+}
+chk_info(){
+	echo "  [INFO]      $1"
+	log_file_only "`t "VÉRIFICATION" "CHECK"` INFO : $1"
+}
+
+# Paquet installé et configuré (« ii ») : affiche la version
+# Package installed and configured ("ii"): shows the version
+paquet_version(){
+	if dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'
+	then
+		dpkg-query -W -f='${Version}' "$1" 2>/dev/null
+	fi
+}
+
+service_actif(){
+	systemctl is-active --quiet "$1" 2>/dev/null
+}
+
+# Fichier lu par cron : root, non modifiable par le groupe ni les autres (sinon cron l'ignore)
+# File read by cron: root, not writable by group or others (otherwise cron ignores it)
+cron_fichier_securise(){
+	local f="$1" mode
+	if [ "`stat -c %U "$f" 2>/dev/null`" != "root" ]
+	then
+		chk_err "$f : `t "propriétaire $(stat -c %U "$f") au lieu de root (cron l'ignore : WRONG FILE OWNER)" "owner $(stat -c %U "$f") instead of root (cron ignores it: WRONG FILE OWNER)"`"
+		return 1
+	fi
+	mode="`stat -c %a "$f"`"
+	if [ $(( 8#$mode & 8#022 )) -ne 0 ]
+	then
+		chk_err "$f : `t "droits $mode, modifiable par le groupe ou les autres (cron l'ignore : INSECURE MODE)" "mode $mode, writable by group or others (cron ignores it: INSECURE MODE)"`"
+		return 1
+	fi
+	chk_ok "$f : `t "propriétaire root, droits $mode" "owner root, mode $mode"`"
+}
+
+# Fins de ligne et dernière ligne (cron ignore une dernière ligne sans retour à la ligne)
+# Line endings and last line (cron ignores a last line without newline)
+cron_fichier_format(){
+	local f="$1"
+	if grep -q $'\r' "$f"
+	then
+		chk_err "$f : `t "fins de ligne Windows (CRLF), les commandes reçoivent un caractère \\r" "Windows line endings (CRLF), commands get a \\r character"`"
+	fi
+	if [ -s "$f" ] && [ -n "`tail -c 1 "$f"`" ]
+	then
+		chk_err "$f : `t "pas de retour à la ligne final, cron ignore la dernière ligne" "no final newline, cron ignores the last line"` (`tail -n 1 "$f"`)"
+	fi
+}
+
+# Champ horaire de cron valide ? cron_champ_ok valeur min max [noms acceptés]
+# Valid cron time field? cron_champ_ok value min max [accepted names]
+cron_champ_ok(){
+	local valeur="$1" min=$2 max=$3 noms="$4" part base pas a b x parts
+	[ -n "$valeur" ] && [[ "$valeur" != *, ]] || return 1
+	IFS=',' read -ra parts <<< "$valeur"
+	for part in "${parts[@]}"
+	do
+		[ -n "$part" ] || return 1
+		base="${part%%/*}"
+		if [[ "$part" == */* ]]
+		then
+			pas="${part#*/}"
+			[[ "$pas" =~ ^[0-9]+$ ]] && [ "$pas" -ge 1 ] || return 1
+		fi
+		[ "$base" == "*" ] && continue
+		if [[ "$base" == *-* ]]
+		then
+			a="${base%-*}"
+			b="${base#*-}"
+		else
+			a="$base"
+			b="$base"
+		fi
+		for x in "$a" "$b"
+		do
+			if [ -n "$noms" ] && echo " $noms " | grep -qi " $x "
+			then
+				continue
+			fi
+			[[ "$x" =~ ^[0-9]+$ ]] && [ "$((10#$x))" -ge "$min" ] && [ "$((10#$x))" -le "$max" ] || return 1
+		done
+	done
+	return 0
+}
+
+# Paquets du cache illisibles (un par ligne) / Unreadable cached packages (one per line)
+cache_apt_illisibles(){
+	local f
+	for f in $apt_cache_tmp_dir/*.deb
+	do
+		[ -e "$f" ] || continue
+		dpkg-deb -I "$f" > /dev/null 2>&1 || echo "$f"
+	done
+}
+
+# Paquets présents en plusieurs versions (même nom et même architecture)
+# Packages present in several versions (same name and same architecture)
+cache_apt_doublons(){
+	find $apt_cache_tmp_dir -maxdepth 1 -name '*.deb' -printf '%f\n' 2>/dev/null | awk -F '_' '{ print $1"_"$NF }' | sort | uniq -d
+}
+
+# Versions obsolètes : pour chaque paquet en plusieurs versions, tout sauf la plus récente (dpkg). Pas de
+# apt-get autoclean : il supprime aussi des paquets dont l'installation hors ligne a besoin.
+# Obsolete versions: for each package in several versions, everything but the most recent one (dpkg). No
+# apt-get autoclean: it also removes packages that the offline installation needs.
+cache_apt_obsoletes(){
+	local cle f v garde vgarde
+	for cle in `cache_apt_doublons`
+	do
+		garde=""; vgarde=""
+		for f in $apt_cache_tmp_dir/${cle%_*}_*_${cle##*_}
+		do
+			[ -e "$f" ] || continue
+			v="`dpkg-deb -f "$f" Version 2>/dev/null`" || continue
+			if [ -z "$garde" ] || dpkg --compare-versions "$v" gt "$vgarde"
+			then
+				[ -n "$garde" ] && echo "$garde"
+				garde="$f"; vgarde="$v"
+			else
+				echo "$f"
+			fi
+		done
+	done
+}
+
+# Ligne de tâche d'un crontab système ; affiche la raison et renvoie 1 si invalide
+# System crontab job line; shows the reason and returns 1 when invalid
+cron_ligne_ok(){
+	local champs idx
+	read -ra champs <<< "$1"
+	if [[ "${champs[0]}" == @* ]]
+	then
+		case "${champs[0]}" in
+			@reboot|@yearly|@annually|@monthly|@weekly|@daily|@midnight|@hourly) idx=1 ;;
+			*) t "mot-clé ${champs[0]} inconnu" "unknown keyword ${champs[0]}" ; return 1 ;;
+		esac
+	else
+		idx=5
+		cron_champ_ok "${champs[0]}" 0 59 || { t "minute « ${champs[0]} » invalide" "invalid minute \"${champs[0]}\"" ; return 1 ; }
+		cron_champ_ok "${champs[1]}" 0 23 || { t "heure « ${champs[1]} » invalide" "invalid hour \"${champs[1]}\"" ; return 1 ; }
+		cron_champ_ok "${champs[2]}" 1 31 || { t "jour du mois « ${champs[2]} » invalide" "invalid day of month \"${champs[2]}\"" ; return 1 ; }
+		cron_champ_ok "${champs[3]}" 1 12 "jan feb mar apr may jun jul aug sep oct nov dec" || { t "mois « ${champs[3]} » invalide" "invalid month \"${champs[3]}\"" ; return 1 ; }
+		cron_champ_ok "${champs[4]}" 0 7 "sun mon tue wed thu fri sat" || { t "jour de semaine « ${champs[4]} » invalide" "invalid day of week \"${champs[4]}\"" ; return 1 ; }
+	fi
+	if [ -z "${champs[$idx]}" ]
+	then
+		t "utilisateur absent" "missing user"
+		return 1
+	fi
+	if ! getent passwd "${champs[$idx]}" > /dev/null
+	then
+		t "utilisateur « ${champs[$idx]} » inconnu" "unknown user \"${champs[$idx]}\""
+		return 1
+	fi
+	if [ -z "${champs[$((idx+1))]}" ]
+	then
+		t "commande absente" "missing command"
+		return 1
+	fi
+	return 0
+}
+
+# Contrôle de toutes les lignes d'un crontab système ; lignes de tâches dans cron_taches
+# Checks every line of a system crontab; job lines in cron_taches
+cron_lignes(){
+	local f="$1" ligne num=0 raison nb_ko=0
+	cron_taches=""
+	while IFS= read -r ligne || [ -n "$ligne" ]
+	do
+		num=$((num+1))
+		ligne="${ligne%$'\r'}"
+		[[ "$ligne" =~ ^[[:space:]]*(#|$) ]] && continue
+		[[ "$ligne" =~ ^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*[[:space:]]*= ]] && continue
+		if raison="`cron_ligne_ok "$ligne"`"
+		then
+			cron_taches="$cron_taches$ligne"$'\n'
+		else
+			chk_err "$f `t "ligne" "line"` $num : $raison : $ligne"
+			nb_ko=$((nb_ko+1))
+		fi
+	done < "$f"
+	[ $nb_ko -eq 0 ] && chk_ok "$f : `t "syntaxe des lignes correcte" "line syntax correct"`"
+}
+
+# 1. cerebro-cli : exécution à l'ouverture de session / cerebro-cli: run at login
+check_cerebro_cli(){
+	local v ligne_unix ligne_acces ligne_policy f cible lien nb doublons autostart
+	chk_section "`t "cerebro-cli : exécution à l'ouverture de session" "cerebro-cli: run at login"`"
+
+	v="`paquet_version cerebro-cli`"
+	if [ -n "$v" ]
+	then
+		chk_ok "`t "Paquet cerebro-cli installé (version $v)" "cerebro-cli package installed (version $v)"`"
+	elif dpkg -l cerebro-cli 2>/dev/null | grep -q '^.[^n]'
+	then
+		chk_err "`t "Paquet cerebro-cli mal installé (relancer : dpkg --configure -a)" "cerebro-cli package badly installed (run: dpkg --configure -a)"`"
+	else
+		chk_err "`t "Paquet cerebro-cli absent" "cerebro-cli package missing"`"
+	fi
+	v="`paquet_version cerebro-keyring`"
+	if [ -n "$v" ]
+	then
+		chk_ok "`t "Paquet cerebro-keyring installé (version $v)" "cerebro-keyring package installed (version $v)"`"
+	else
+		chk_info "`t "Paquet cerebro-keyring absent : confiance HTTPS par $cert, dépôt custom sans signed-by" "cerebro-keyring package missing: HTTPS trust through $cert, custom repository without signed-by"`"
+	fi
+
+	if [ -s $cerebro_cli_dir/cli/cerebro-config ]
+	then
+		if bash -n $cerebro_cli_dir/cli/cerebro-config 2>/dev/null
+		then
+			chk_ok "$cerebro_cli_dir/cli/cerebro-config : `t "présent, syntaxe correcte" "present, syntax correct"`"
+		else
+			chk_err "$cerebro_cli_dir/cli/cerebro-config : `t "erreur de syntaxe (tous les scripts cerebro-cli échouent)" "syntax error (every cerebro-cli script fails)"`"
+		fi
+	else
+		chk_err "$cerebro_cli_dir/cli/cerebro-config : `t "absent ou vide" "missing or empty"`"
+	fi
+	for v in cerebrosrv visulogin visupwd
+	do
+		if [ -n "${!v}" ]
+		then
+			chk_ok "`t "Variable $v renseignée" "Variable $v set"`"
+		else
+			chk_err "`t "Variable $v vide dans cerebro-config" "Variable $v empty in cerebro-config"`"
+		fi
+	done
+	if [ -z "$cert" ]
+	then
+		chk_att "`t "Variable cert vide : les appels HTTPS vers Cerebro ne vérifient pas le certificat" "Variable cert empty: HTTPS calls to Cerebro do not check the certificate"`"
+	elif [ -r "$cert" ]
+	then
+		chk_ok "`t "Fichier de confiance HTTPS présent ($cert)" "HTTPS trust file present ($cert)"`"
+	else
+		chk_err "`t "Fichier de confiance HTTPS $cert absent ou illisible" "HTTPS trust file $cert missing or unreadable"`"
+	fi
+	if [ -z "`echo $office_ip_16_network $office_ip_24_network $reseaux_internes | tr -d ' '`" ]
+	then
+		chk_info "`t "Aucun réseau interne connu (cerebro-config, reseaux_internes) : pas d'attente du VPN" "No known internal network (cerebro-config, reseaux_internes): no VPN wait"`"
+	fi
+
+	# PAM : scripts appelés à l'ouverture de session / PAM: scripts run at login
+	for f in /etc/security/acces-management /etc/security/policy-run
+	do
+		if [ -L "$f" ] && [ ! -e "$f" ]
+		then
+			chk_err "$f : `t "lien cassé vers" "broken link to"` `readlink "$f"`"
+		elif [ ! -e "$f" ]
+		then
+			chk_err "$f : `t "absent" "missing"`"
+		elif [ ! -x "$f" ]
+		then
+			chk_err "$f : `t "non exécutable (pam_exec ne peut pas le lancer)" "not executable (pam_exec cannot run it)"`"
+		else
+			chk_ok "$f : `t "présent" "present"` (`readlink -f "$f"`)"
+		fi
+	done
+	if [ ! -e $pam_common_auth ]
+	then
+		chk_err "$pam_common_auth : `t "absent" "missing"`"
+	else
+		ligne_unix="`grep -n '^[^#]*pam_unix\.so' $pam_common_auth | head -n 1 | cut -d: -f1`"
+		ligne_acces="`grep -n '^[^#]*pam_exec\.so.*/etc/security/acces-management' $pam_common_auth | head -n 1 | cut -d: -f1`"
+		ligne_policy="`grep -n '^[^#]*pam_exec\.so.*/etc/security/policy-run' $pam_common_auth | head -n 1 | cut -d: -f1`"
+		[ -z "$ligne_unix" ] && chk_err "$pam_common_auth : `t "pas de ligne pam_unix" "no pam_unix line"`"
+		if [ -z "$ligne_acces" ]
+		then
+			chk_err "$pam_common_auth : `t "ligne pam_exec acces-management absente (pas de configuration téléchargée à l'ouverture de session)" "pam_exec acces-management line missing (no configuration downloaded at login)"`"
+		elif [ -n "$ligne_unix" ] && [ "$ligne_acces" -gt "$ligne_unix" ]
+		then
+			chk_err "$pam_common_auth : `t "acces-management (ligne $ligne_acces) doit être avant pam_unix (ligne $ligne_unix)" "acces-management (line $ligne_acces) must come before pam_unix (line $ligne_unix)"`"
+		else
+			chk_ok "$pam_common_auth : `t "acces-management ligne $ligne_acces, avant pam_unix" "acces-management line $ligne_acces, before pam_unix"`"
+		fi
+		if [ -z "$ligne_policy" ]
+		then
+			chk_err "$pam_common_auth : `t "ligne pam_exec policy-run absente (politiques non appliquées à l'ouverture de session)" "pam_exec policy-run line missing (policies not applied at login)"`"
+		elif [ -n "$ligne_unix" ] && [ "$ligne_policy" -lt "$ligne_unix" ]
+		then
+			chk_err "$pam_common_auth : `t "policy-run (ligne $ligne_policy) doit être après pam_unix (ligne $ligne_unix)" "policy-run (line $ligne_policy) must come after pam_unix (line $ligne_unix)"`"
+		else
+			chk_ok "$pam_common_auth : `t "policy-run ligne $ligne_policy, après pam_unix" "policy-run line $ligne_policy, after pam_unix"`"
+		fi
+		doublons="`grep -E 'pam_exec\.so[[:space:]]+/etc/security/(policy-run|acces-management|u2f)|pam_u2f\.so' $pam_common_auth | sort | uniq -d | wc -l`"
+		if [ "$doublons" -gt 0 ]
+		then
+			chk_att "$pam_common_auth : `t "$doublons ligne(s) Cerebro en double (correction manuelle : le saut [success=N] de pam_unix en dépend)" "$doublons duplicate Cerebro line(s) (fix by hand: the pam_unix [success=N] jump depends on it)"`"
+		fi
+		if [ -e /etc/security/u2f ] || grep -q '^[^#]*pam_u2f\.so' $pam_common_auth
+		then
+			if [ -z "`paquet_version libpam-u2f`" ]
+			then
+				chk_err "`t "Module token actif mais libpam-u2f absent : risque de blocage des connexions" "Token module active but libpam-u2f missing: logins may be blocked"`"
+			else
+				chk_ok "`t "Module token : libpam-u2f installé" "Token module: libpam-u2f installed"`"
+			fi
+		fi
+	fi
+
+	# Passe tardive (VPN monté après l'ouverture de session) : incron / Late run (VPN up after login): incron
+	if [ -z "`paquet_version incron`" ]
+	then
+		chk_err "`t "Paquet incron absent : ni passe tardive cerebro-cli ni mise à jour au déverrouillage" "incron package missing: no cerebro-cli late run and no update at unlock"`"
+	elif ! service_actif incron
+	then
+		chk_err "`t "Service incron arrêté" "incron service stopped"`"
+	else
+		chk_ok "`t "Service incron actif" "incron service running"`"
+	fi
+	if [ -e $incron_root ] && grep -q "$cerebro_cli_dir/tmp/late.*policy-run-late" $incron_root
+	then
+		cible="`grep "$cerebro_cli_dir/tmp/late.*policy-run-late" $incron_root | head -n 1 | awk '{ for (i=3; i<=NF; i++) if ($i ~ /policy-run-late/) print $i }'`"
+		if [ -n "$cible" ] && [ ! -e "$cible" ]
+		then
+			chk_err "`t "incron : la passe tardive appelle $cible, absent" "incron: the late run calls $cible, missing"`"
+		else
+			chk_ok "`t "incron : passe tardive configurée" "incron: late run configured"` ($cerebro_cli_dir/tmp/late)"
+		fi
+		[ -d $cerebro_cli_dir/tmp/late ] || chk_err "$cerebro_cli_dir/tmp/late : `t "dossier surveillé par incron absent" "folder watched by incron missing"`"
+	else
+		chk_err "`t "incron : pas d'entrée $cerebro_cli_dir/tmp/late -> policy-run-late.sh dans $incron_root" "incron: no $cerebro_cli_dir/tmp/late -> policy-run-late.sh entry in $incron_root"`"
+	fi
+	if [ -e $cerebro_cli_dir/tmp/late/start_late.lock ] && [ -n "`find $cerebro_cli_dir/tmp/late/start_late.lock -mmin +$late_lock_age_max 2>/dev/null`" ] && ! pgrep -f policy-run-late.sh > /dev/null
+	then
+		chk_att "`t "Verrou de passe tardive présent depuis plus de 4 jours sans passe en cours : supprimé par -repair" "Late run lock older than 4 days with no run in progress: removed by -repair"`"
+	fi
+	if [ -s $cerebro_cli_dir/tmp/late/start_late ] && [ -n "$user" ] && [ "`cat $cerebro_cli_dir/tmp/late/start_late`" != "$user" ]
+	then
+		chk_att "`t "start_late concerne $(cat $cerebro_cli_dir/tmp/late/start_late) alors que la session ouverte est celle de $user" "start_late is for $(cat $cerebro_cli_dir/tmp/late/start_late) while the open session is $user's"`"
+	fi
+
+	# Partie session : cerebro_user_policy.sh lancé par l'autostart / Session part: cerebro_user_policy.sh started by autostart
+	f="`ls $cerebro_cli_dir/bin/cerebro_user_policy.sh $cerebro_cli_dir/cli/policy-installer/cerebro_user_policy.sh 2>/dev/null | head -n 1`"
+	if [ -n "$f" ]
+	then
+		chk_ok "cerebro_user_policy.sh : `t "présent" "present"` ($f)"
+	else
+		chk_err "cerebro_user_policy.sh : `t "absent (scripts login-* non lancés à l'ouverture de session)" "missing (login-* scripts not run at login)"`"
+	fi
+	autostart="`grep -ls 'cerebro_user_policy' /etc/xdg/autostart/*.desktop /usr/share/autostart/*.desktop /etc/skel/.config/autostart/*.desktop 2>/dev/null | tr '\n' ' '`"
+	if [ -n "$autostart" ]
+	then
+		chk_ok "`t "Autostart de session" "Session autostart"` : $autostart"
+		for f in $autostart
+		do
+			if grep -qi '^Hidden=true' "$f" || grep -qi '^X-GNOME-Autostart-enabled=false' "$f"
+			then
+				chk_err "$f : `t "autostart désactivé" "autostart disabled"`"
+			fi
+		done
+	else
+		chk_att "`t "Aucun fichier autostart ne lance cerebro_user_policy" "No autostart file runs cerebro_user_policy"`"
+	fi
+
+	# Modules actifs : liens de policy-admin / Active modules: policy-admin links
+	if [ -d "$policy_admin" ]
+	then
+		nb=0
+		for lien in "$policy_admin"/*
+		do
+			[ -L "$lien" ] && [ ! -e "$lien" ] && { chk_err "`t "Module cassé" "Broken module"` : $lien -> `readlink "$lien"`" ; nb=$((nb+1)) ; }
+		done
+		[ $nb -eq 0 ] && chk_ok "`t "Modules actifs ($(ls "$policy_admin" | wc -l)) : aucun lien cassé" "Active modules ($(ls "$policy_admin" | wc -l)): no broken link"`"
+	else
+		chk_err "$policy_admin : `t "dossier des modules actifs absent" "active modules folder missing"`"
+	fi
+
+	# sudoers : un fichier invalide bloque sudo / sudoers: an invalid file blocks sudo
+	if command -v visudo > /dev/null
+	then
+		if visudo -cq > /dev/null 2>&1
+		then
+			chk_ok "`t "sudoers valide" "sudoers valid"`"
+		else
+			chk_err "`t "sudoers invalide (visudo -c)" "sudoers invalid (visudo -c)"`"
+		fi
+	fi
+
+	if [ -e /var/log/cerebro-cli.log ]
+	then
+		chk_info "`t "Dernière écriture du journal cerebro-cli" "Last write to the cerebro-cli log"` : `date -r /var/log/cerebro-cli.log '+%d/%m/%Y %H:%M'`"
+	else
+		chk_att "`t "Journal /var/log/cerebro-cli.log absent : cerebro-cli ne s'est jamais exécuté ?" "Log /var/log/cerebro-cli.log missing: cerebro-cli never ran?"`"
+	fi
+}
+
+# Cache des paquets téléchargés / Downloaded package cache
+check_cache_apt(){
+	local d=$apt_cache_tmp_dir nb taille mode partiels vieux doublons illisibles sig=0 upg=0 remarques=0
+	if [ ! -d $d ]
+	then
+		chk_info "`t "Cache des paquets $d absent (créé au prochain téléchargement)" "Package cache $d missing (created at the next download)"`"
+		return
+	fi
+	nb="`find $d -maxdepth 1 -name '*.deb' | wc -l`"
+	taille="`du -sh $d 2>/dev/null | cut -f1`"
+	chk_info "`t "Cache des paquets $d : $nb paquet(s), $taille" "Package cache $d: $nb package(s), $taille"`"
+	[ -e $d/apt-cache.sig ] && sig=1
+	[ -e $fichier_upgrade ] && upg=1
+	mode="`stat -c %a $d`"
+	if [ $(( 8#$mode & 8#002 )) -ne 0 ] || [ "`stat -c %U $d`" != "root" ]
+	then
+		chk_att "$d : `t "propriétaire $(stat -c %U $d), droits $mode (n'importe quel compte peut y déposer ou supprimer des paquets) : corrigé par -repair" "owner $(stat -c %U $d), mode $mode (any account can add or remove packages): fixed by -repair"`"
+		remarques=1
+	fi
+	partiels="`find $d/partial -type f 2>/dev/null | wc -l`"
+	if [ "$partiels" -gt 0 ]
+	then
+		chk_att "`t "$partiels téléchargement(s) interrompu(s) dans $d/partial : nettoyé par -repair" "$partiels interrupted download(s) in $d/partial: cleaned by -repair"`"
+		remarques=1
+	fi
+	if [ $sig -eq 1 ] && [ "$nb" -eq 0 ]
+	then
+		chk_err "`t "Téléchargement marqué terminé (apt-cache.sig) mais aucun paquet dans le cache : l'installation échouerait hors ligne (-repair relance le cycle)" "Download marked done (apt-cache.sig) but no package in the cache: the offline installation would fail (-repair restarts the cycle)"`"
+		remarques=1
+	elif [ $upg -eq 1 ] && [ $sig -eq 0 ]
+	then
+		chk_att "`t "Installation prévue ($fichier_upgrade) sans téléchargement terminé (apt-cache.sig absent)" "Installation planned ($fichier_upgrade) without a finished download (apt-cache.sig missing)"`"
+		remarques=1
+	elif [ "$nb" -gt 0 ] && [ $sig -eq 0 ] && [ $upg -eq 0 ] && [ -n "`dpkg --audit 2>/dev/null`" ]
+	then
+		chk_info "`t "$nb paquet(s) dans le cache, gardé(s) pour la reprise de l'installation interrompue" "$nb package(s) in the cache, kept to resume the interrupted installation"`"
+	elif [ "$nb" -gt 0 ] && [ $sig -eq 0 ] && [ $upg -eq 0 ]
+	then
+		chk_att "`t "$nb paquet(s) dans le cache sans installation prévue ($taille) : nettoyé par -repair" "$nb package(s) in the cache with no installation planned ($taille): cleaned by -repair"`"
+		remarques=1
+	elif [ $sig -eq 1 ]
+	then
+		chk_info "`t "Paquets téléchargés prêts à installer" "Downloaded packages ready to install"`"
+	fi
+	vieux="`find $d -maxdepth 1 -name '*.deb' -mtime +30 | wc -l`"
+	if [ "$vieux" -gt 0 ]
+	then
+		chk_att "`t "$vieux paquet(s) du cache téléchargé(s) il y a plus de 30 jours" "$vieux cached package(s) downloaded more than 30 days ago"`"
+		remarques=1
+	fi
+	doublons="`cache_apt_doublons | wc -l`"
+	if [ "$doublons" -gt 0 ]
+	then
+		chk_att "`t "$doublons paquet(s) en plusieurs versions dans le cache : versions obsolètes retirées par -repair" "$doublons package(s) in several versions in the cache: obsolete versions removed by -repair"`"
+		remarques=1
+	fi
+	illisibles="`cache_apt_illisibles | wc -l`"
+	if [ "$illisibles" -gt 0 ]
+	then
+		chk_att "`t "$illisibles paquet(s) illisible(s) dans le cache : supprimés par -repair" "$illisibles unreadable package(s) in the cache: removed by -repair"`"
+		remarques=1
+	fi
+	[ $remarques -eq 0 ] && chk_ok "`t "Cache des paquets cohérent" "Package cache consistent"`"
+}
+
+# 2. Script de mise à jour : installation / Update script: installation
+check_script_maj(){
+	local v f nb_update nb_upgrade heure jour reponse type_poste repo u bureau
+	chk_section "`t "Script de mise à jour : installation" "Update script: installation"`"
+	if [ "$dev_prod" == "dev" ]
+	then
+		chk_att "`t "Script en mode $mode_script : jours de recherche $update_day, pas d'attente du VPN, état des dépôts ignoré" "Script in $mode_script mode: search days $update_day, no VPN wait, repository state ignored"`"
+	else
+		chk_info "`t "Script en mode $mode_script" "Script in $mode_script mode"`"
+	fi
+
+	if [ ! -s $script_installe ]
+	then
+		chk_err "$script_installe : `t "absent (cron et incron l'appellent)" "missing (cron and incron call it)"`"
+	else
+		if bash -n $script_installe 2>/dev/null
+		then
+			chk_ok "$script_installe : `t "présent, syntaxe correcte, version" "present, syntax correct, version"` `grep -m1 '^# Version' $script_installe | awk -F ':' '{ print $2 }' | awk '{ print $1 }'`"
+		else
+			chk_err "$script_installe : `t "erreur de syntaxe" "syntax error"`"
+		fi
+		if [ "`readlink -f "$0"`" != "`readlink -f $script_installe`" ] && ! cmp -s "$0" $script_installe
+		then
+			chk_att "`t "Le script lancé ($0) diffère de celui planifié ($script_installe)" "The running script ($0) differs from the scheduled one ($script_installe)"`"
+		fi
+	fi
+
+	if [ -d $updatefolder ]
+	then
+		chk_ok "$updatefolder : `t "présent" "present"`"
+	else
+		chk_err "$updatefolder : `t "absent (relancer : $nom_script -ia)" "missing (run: $nom_script -ia)"`"
+	fi
+	if [ -e $updatefolder/on ]
+	then
+		chk_ok "`t "Mises à jour automatiques activées ($updatefolder/on)" "Automatic updates enabled ($updatefolder/on)"`"
+	else
+		chk_att "`t "Mises à jour automatiques désactivées : $updatefolder/on absent (réactivées par -repair s'il n'y a aucune erreur)" "Automatic updates disabled: $updatefolder/on missing (re-enabled by -repair when there is no error)"`"
+	fi
+	for f in reposerial_main reposerial_custom
+	do
+		if [ ! -s $updatefolder/$f ]
+		then
+			chk_att "$updatefolder/$f : `t "absent ou vide (relancer : $nom_script -ia)" "missing or empty (run: $nom_script -ia)"`"
+		elif grep -q '%#%[0-9]\{14\}%#%' $updatefolder/$f
+		then
+			chk_ok "$f : `cat $updatefolder/$f`"
+		else
+			chk_att "$f : `t "format inattendu" "unexpected format"` : `head -c 80 $updatefolder/$f`"
+		fi
+	done
+	v="`cat $fichier_report 2>/dev/null`"
+	case "$v" in
+		0|1|2|3) chk_ok "`t "Compteur de reports" "Postponement counter"` : $v" ;;
+		*) chk_att "`t "Compteur de reports $fichier_report absent ou invalide" "Postponement counter $fichier_report missing or invalid"` : « $v »" ;;
+	esac
+	[ -s $fichier_lastrun ] && chk_info "`t "Dernière recherche de mises à jour" "Last update search"` : `cat $fichier_lastrun`"
+	[ -e $fichier_upgrade ] && chk_info "`t "Installation en attente ($fichier_upgrade présent)" "Installation pending ($fichier_upgrade present)"`"
+	check_cache_apt
+
+	# Icône de mise à jour manuelle / Manual update icon
+	for u in `icone_utilisateurs`
+	do
+		bureau="`bureau_utilisateur "$u"`"
+		if [ -z "$bureau" ]
+		then
+			chk_info "`t "Icône de mise à jour pour $u : pas encore de bureau (posée après sa première connexion)" "Update icon for $u: no desktop yet (added after the first login)"`"
+		elif [ ! -x "$bureau/$nom_icone" ]
+		then
+			chk_att "`t "Icône de mise à jour absente du bureau de $u (remise par -repair ou au prochain passage)" "Update icon missing from $u's desktop (put back by -repair or at the next run)"`"
+		elif ! sudo_autorise "$u"
+		then
+			chk_att "`t "Icône de mise à jour pour $u : pas de droits sudo, le mot de passe sera refusé" "Update icon for $u: no sudo rights, the password will be refused"`"
+		elif [ ! -x $lanceur_icone ]
+		then
+			chk_err "`t "Icône de mise à jour pour $u : lanceur $lanceur_icone absent" "Update icon for $u: launcher $lanceur_icone missing"`"
+		else
+			chk_ok "`t "Icône de mise à jour sur le bureau de $u" "Update icon on $u's desktop"`"
+		fi
+	done
+
+	# Planification / Schedule
+	if ! service_actif cron
+	then
+		chk_err "`t "Service cron arrêté" "cron service stopped"`"
+	else
+		chk_ok "`t "Service cron actif" "cron service running"`"
+	fi
+	if [ ! -e $maj_cronfile ]
+	then
+		chk_err "$maj_cronfile : `t "absent, aucune mise à jour planifiée (relancer : $nom_script -ia)" "missing, no update scheduled (run: $nom_script -ia)"`"
+	else
+		cron_fichier_securise $maj_cronfile
+		cron_fichier_format $maj_cronfile
+		cron_lignes $maj_cronfile
+		nb_update="`echo -n "$cron_taches" | grep -c "$nom_script -update"`"
+		nb_upgrade="`echo -n "$cron_taches" | grep -c "$nom_script -upgrade"`"
+		if [ "$nb_update" -eq 1 ]
+		then
+			read -r v heure v v jour v <<< "`echo "$cron_taches" | grep "$nom_script -update"`"
+			chk_ok "`t "Recherche planifiée (-update) : $heure h, jour $jour" "Search scheduled (-update): $heure h, day $jour"`"
+		else
+			chk_err "$maj_cronfile : `t "$nb_update ligne(s) -update au lieu d'une" "$nb_update -update line(s) instead of one"`"
+		fi
+		if [ "$nb_upgrade" -eq 1 ]
+		then
+			read -r v heure v v jour v <<< "`echo "$cron_taches" | grep "$nom_script -upgrade"`"
+			if [ "$heure" == "13" ] || contains "$heure" "${heures_soir[*]}"
+			then
+				chk_ok "`t "Installation planifiée (-upgrade) : $heure h, jour $jour" "Installation scheduled (-upgrade): $heure h, day $jour"`"
+			else
+				chk_att "`t "Installation planifiée (-upgrade) à $heure h : heure inhabituelle" "Installation scheduled (-upgrade) at $heure h: unusual hour"`"
+			fi
+		else
+			chk_err "$maj_cronfile : `t "$nb_upgrade ligne(s) -upgrade au lieu d'une" "$nb_upgrade -upgrade line(s) instead of one"`"
+		fi
+		if echo "$cron_taches" | grep "$nom_script" | grep -vq "$script_installe"
+		then
+			chk_att "$maj_cronfile : `t "une ligne appelle $nom_script ailleurs que $script_installe" "a line calls $nom_script elsewhere than $script_installe"`"
+		fi
+	fi
+	f="`grep -ls "$script_installe -up" /etc/cron.d/* /var/spool/cron/crontabs/* 2>/dev/null | grep -v "^$maj_cronfile$" | tr '\n' ' '`"
+	if [ -n "$f" ]
+	then
+		chk_err "`t "$nom_script aussi planifié dans : $f (exécutions en double)" "$nom_script also scheduled in: $f (duplicate runs)"`"
+	fi
+
+	# Déclenchement au déverrouillage de session : incron / Trigger at session unlock: incron
+	if [ -e $incron_root ] && [ "`grep -c "$script_installe" $incron_root`" -eq 1 ]
+	then
+		chk_ok "`t "incron : déclenchement par $updatefolder/incron" "incron: triggered by $updatefolder/incron"`"
+		[ -d $updatefolder/incron ] || chk_err "$updatefolder/incron : `t "dossier surveillé par incron absent" "folder watched by incron missing"`"
+	elif [ -e $incron_root ] && [ "`grep -c "$script_installe" $incron_root`" -gt 1 ]
+	then
+		chk_att "`t "incron : $(grep -c "$script_installe" $incron_root) entrées $nom_script (une attendue)" "incron: $(grep -c "$script_installe" $incron_root) $nom_script entries (one expected)"`"
+	else
+		chk_att "`t "incron : pas d'entrée $nom_script dans $incron_root (relancer : $nom_script -ia)" "incron: no $nom_script entry in $incron_root (run: $nom_script -ia)"`"
+	fi
+
+	v=""
+	for f in fping bc wget nmcli sendmail kdialog notify-send apt-mark lsb_release
+	do
+		command -v $f > /dev/null || v="$v $f"
+	done
+	if [ -n "$v" ]
+	then
+		chk_err "`t "Commande(s) absente(s)" "Missing command(s)"` :$v"
+	else
+		chk_ok "`t "Commandes utilisées par le script présentes" "Commands used by the script present"`"
+	fi
+
+	v="`df -Pk /home 2>/dev/null | awk 'NR==2 { print $4 }'`"
+	if [ -n "$v" ] && [ "$v" -gt "$free_space_limit_int" ]
+	then
+		chk_ok "`t "Espace libre sur /home : $((v / 1000000)) G ($free_space_limit nécessaires)" "Free space on /home: $((v / 1000000)) G ($free_space_limit needed)"`"
+	else
+		chk_err "`t "Espace libre sur /home insuffisant : $((${v:-0} / 1000000)) G ($free_space_limit nécessaires)" "Not enough free space on /home: $((${v:-0} / 1000000)) G ($free_space_limit needed)"`"
+	fi
+
+	if [ -n "`dpkg --audit 2>/dev/null`" ]
+	then
+		chk_err "`t "Paquets partiellement installés (dpkg --audit)" "Partially installed packages (dpkg --audit)"` : `dpkg --audit 2>/dev/null | grep -o '^ [a-z0-9][^ ]*' | tr -d ' ' | tr '\n' ' '`"
+	else
+		chk_ok "`t "Base dpkg cohérente (dpkg --audit)" "dpkg database consistent (dpkg --audit)"`"
+	fi
+	[ -n "$frozen_packages" ] && chk_info "`t "Paquets bloqués (apt-mark hold)" "Held packages (apt-mark hold)"` : $frozen_packages"
+
+	type_poste="`repo_type_poste`"
+	[ "$type_poste" == "testing" ] && repo="$testing_repo" || repo="$stable_repo"
+	if [ "`tail -n 1 /etc/apt/sources.list 2>/dev/null`" != "#stable" ] && [ "`tail -n 1 /etc/apt/sources.list 2>/dev/null`" != "#testing" ]
+	then
+		chk_att "sources.list : `t "dernière ligne « $(tail -n 1 /etc/apt/sources.list 2>/dev/null) » (#stable ou #testing attendu)" "last line '$(tail -n 1 /etc/apt/sources.list 2>/dev/null)' (#stable or #testing expected)"`"
+	fi
+	if grep -q "^deb .*http://$repo/ubuntu/local-custom-$ubuntuversion $ubuntuversion custom" /etc/apt/sources.list 2>/dev/null
+	then
+		chk_ok "sources.list : `t "dépôt $type_poste $repo" "$type_poste repository $repo"`"
+	else
+		chk_att "sources.list : `t "pas de ligne custom vers $repo (réécrit à la prochaine mise à jour)" "no custom line to $repo (rewritten at the next update)"`"
+	fi
+	if [ -s "$keyring_file" ] && ! grep -q "signed-by=$keyring_file" /etc/apt/sources.list 2>/dev/null
+	then
+		chk_info "sources.list : `t "cerebro-keyring installé, pas de signed-by (le trousseau ne valide pas encore le dépôt custom)" "cerebro-keyring installed, no signed-by (the keyring does not validate the custom repository yet)"`"
+	fi
+
+	if vpn_actif
+	then
+		chk_info "`t "VPN monté" "VPN up"` : `vpn_interface` (`ip -4 -o addr show dev $(vpn_interface) 2>/dev/null | awk '{ print $4 }' | head -n 1`)"
+	else
+		chk_info "`t "Aucun VPN monté (tun* / wg*)" "No VPN up (tun* / wg*)"`"
+	fi
+
+	# Cerebro joignable, distribution connue ; état des dépôts
+	# Cerebro reachable, known distribution; repository state
+	# Journal de cerebro_wget écrit sans cadre à l'écran / cerebro_wget log written without a frame on screen
+	reponse="$( log(){ local m="$1" ; [ "$3" == "cerebro_wget" ] && m="`traduire_cerebro_wget "$1"`" ; log_file_only "$m" ; } ; cerebro_get "$chk_url/update_${type_poste}_custom/$dist_name" )"
+	if serial_valide "$reponse"
+	then
+		chk_ok "`t "Cerebro répond, dépôt custom $type_poste de $dist_name" "Cerebro answers, $type_poste custom repository of $dist_name"` : $reponse"
+	elif [ -n "$reponse" ]
+	then
+		chk_err "`t "Cerebro ne connaît pas de dépôt custom $type_poste pour $dist_name (OS pris en charge)" "Cerebro knows no $type_poste custom repository for $dist_name (Supported OS)"`"
+	else
+		chk_err "`t "Cerebro injoignable" "Cerebro unreachable"` ($chk_url)"
+	fi
+	if [ -n "$url_etat_depot" ]
+	then
+		reponse="`wget -qO- "$(url_modele "$url_etat_depot" "$type_poste")" | tr -d '[:space:]'`"
+		case "$reponse" in
+			on) chk_ok "`t "État du dépôt $type_poste : on" "State of the $type_poste repository: on"`" ;;
+			"") chk_err "`t "État du dépôt $type_poste illisible (mises à jour bloquées)" "State of the $type_poste repository unreadable (updates blocked)"`" ;;
+			*) chk_att "`t "État du dépôt $type_poste : « $reponse » (mises à jour suspendues)" "State of the $type_poste repository: '$reponse' (updates suspended)"`" ;;
+		esac
+	else
+		chk_info "`t "État des dépôts non vérifié (url_etat_depot vide)" "Repository state not checked (url_etat_depot empty)"`"
+	fi
+}
+
+# 3. Cohérence de /etc/crontab / /etc/crontab consistency
+check_crontab(){
+	local d
+	chk_section "`t "Cohérence de $cronfile" "$cronfile consistency"`"
+	if [ ! -e $cronfile ]
+	then
+		chk_err "$cronfile : `t "absent" "missing"`"
+		return
+	fi
+	cron_fichier_securise $cronfile
+	cron_fichier_format $cronfile
+	cron_lignes $cronfile
+	grep -q '^SHELL=' $cronfile && chk_ok "SHELL : `grep '^SHELL=' $cronfile | tail -n 1`" || chk_att "`t "SHELL non défini" "SHELL not set"`"
+	grep -q '^MAILTO=' $cronfile && chk_ok "MAILTO : `grep '^MAILTO=' $cronfile | tail -n 1 | cut -d= -f2`" || chk_att "`t "MAILTO non défini : les erreurs de cron ne sont pas envoyées" "MAILTO not set: cron errors are not sent"`"
+	for d in hourly daily weekly monthly
+	do
+		if echo "$cron_taches" | grep -q "run-parts.*/etc/cron.$d"
+		then
+			[ -d /etc/cron.$d ] || chk_err "/etc/cron.$d : `t "absent" "missing"`"
+		else
+			chk_err "$cronfile : `t "pas de lancement de /etc/cron.$d" "/etc/cron.$d not run"`"
+		fi
+	done
+	if [ -x /usr/sbin/anacron ]
+	then
+		echo "$cron_taches" | grep -E 'cron\.(daily|weekly|monthly)' | grep -q 'anacron' \
+			&& chk_ok "`t "Tâches journalières, hebdomadaires et mensuelles confiées à anacron" "Daily, weekly and monthly jobs left to anacron"`" \
+			|| chk_att "`t "anacron installé mais $cronfile lance cron.daily/weekly/monthly sans test anacron (exécutions en double)" "anacron installed but $cronfile runs cron.daily/weekly/monthly without the anacron test (duplicate runs)"`"
+	fi
+	if grep -q "$nom_script" $cronfile
+	then
+		chk_err "`t "$cronfile contient $nom_script, déjà planifié dans $maj_cronfile (exécutions en double)" "$cronfile contains $nom_script, already scheduled in $maj_cronfile (duplicate runs)"`"
+	else
+		chk_ok "`t "$cronfile ne planifie pas $nom_script (planification dans $maj_cronfile)" "$cronfile does not schedule $nom_script (scheduled in $maj_cronfile)"`"
+	fi
+	d="`echo -n "$cron_taches" | sed 's/[[:space:]]\+/ /g' | sort | uniq -d`"
+	[ -n "$d" ] && chk_err "$cronfile : `t "tâche(s) en double" "duplicate job(s)"` : `echo "$d" | tr '\n' ' '`"
+}
+
+# Prochaine exécution d'une action (-update ou -upgrade) : « lundi 12h08 »
+# Next run of an action (-update or -upgrade): "Monday 12:08"
+planification_maj(){
+	local m h j noms
+	if [ "$FR" = "1" ]; then noms=(dimanche lundi mardi mercredi jeudi vendredi samedi dimanche); else noms=(Sunday Monday Tuesday Wednesday Thursday Friday Saturday Sunday); fi
+	read -r m h _ _ j _ <<< "`grep -v '^[[:space:]]*#' $maj_cronfile 2>/dev/null | grep -m1 "$nom_script $1"`"
+	if [[ "$m" =~ ^[0-9]+$ ]] && [[ "$h" =~ ^[0-9]+$ ]]
+	then
+		[[ "$j" =~ ^[0-7]$ ]] && j="${noms[$j]}" || j="`t "jours" "days"` $j"
+		printf '%s %sh%02d' "$j" "$h" "$((10#$m))"
+	else
+		t "non planifiée" "not scheduled"
+	fi
+}
+
+# Bandeau de fin de vérification (couleurs seulement dans un terminal)
+# End-of-check banner (colours only in a terminal)
+etat_maj_auto(){
+	local etat detail couleur="" normal="" ligne
+	[ -t 1 ] && normal="`tput sgr0 2>/dev/null`"
+	if [ ! -e $updatefolder/on ]
+	then
+		etat="`t "MISES À JOUR AUTOMATIQUES : DÉSACTIVÉES" "AUTOMATIC UPDATES: DISABLED"`"
+		detail="`t "Fichier $updatefolder/on absent - réactivation : $nom_script -repair (si aucune erreur)" "File $updatefolder/on missing - to re-enable: $nom_script -repair (when there is no error)"`"
+		[ -t 1 ] && couleur="`tput bold 2>/dev/null; tput setaf 1 2>/dev/null`"
+	elif [ $nb_err -gt 0 ]
+	then
+		etat="`t "MISES À JOUR AUTOMATIQUES : ACTIVES, MAIS $nb_err ERREUR(S) À CORRIGER" "AUTOMATIC UPDATES: ENABLED, BUT $nb_err ERROR(S) TO FIX"`"
+		detail="`t "Recherche : " "Search: "``planification_maj -update` - `t "Installation : " "Installation: "``planification_maj -upgrade`"
+		[ -t 1 ] && couleur="`tput bold 2>/dev/null; tput setaf 3 2>/dev/null`"
+	else
+		etat="`t "MISES À JOUR AUTOMATIQUES : ACTIVES" "AUTOMATIC UPDATES: ENABLED"`"
+		detail="`t "Recherche : " "Search: "``planification_maj -update` - `t "Installation : " "Installation: "``planification_maj -upgrade`"
+		[ -t 1 ] && couleur="`tput bold 2>/dev/null; tput setaf 2 2>/dev/null`"
+	fi
+	ligne="`printf '%*s' $(( ${#detail} > ${#etat} ? ${#detail} + 4 : ${#etat} + 4 )) '' | tr ' ' '#'`"
+	echo ""
+	echo "$couleur$ligne"
+	echo "# $etat"
+	echo "# $detail"
+	echo "$ligne$normal"
+	log_file_only "`t "VÉRIFICATION" "CHECK"` $etat ($detail)"
+}
+
+check_install(){
+	showtitle "`t "Vérification du poste" "Checking computer"` `hostname` - `date '+%d/%m/%Y %H:%M'`"
+	check_cerebro_cli
+	check_script_maj
+	check_crontab
+	echo ""
+	echo "=== `t "Bilan : $nb_ok OK, $nb_att avertissement(s), $nb_err erreur(s)" "Summary: $nb_ok OK, $nb_att warning(s), $nb_err error(s)"` ==="
+	log_file_only "`t "VÉRIFICATION" "CHECK"` `t "Bilan : $nb_ok OK, $nb_att avertissement(s), $nb_err erreur(s)" "Summary: $nb_ok OK, $nb_att warning(s), $nb_err error(s)"`"
+	etat_maj_auto
+	if [ $nb_err -gt 0 ]
+	then
+		return 2
+	elif [ $nb_att -gt 0 ]
+	then
+		return 1
+	fi
+	return 0
+}
+
+##############################################################################
+# Correction de l'installation (option -repair)
+#   Corrige ce qui est sûr, avec une sauvegarde de chaque fichier modifié, puis relance -check.
+#   Jamais modifiés : PAM (seul le postinst de cerebro-cli y touche), sudoers. Mises à jour automatiques
+#   (fichier « on ») réactivées seulement si la vérification ne trouve aucune erreur. cerebro-cli est réinstallé
+#   si sa chaîne d'ouverture de session est incomplète ; -repair --sans-cerebro-cli l'évite.
+# Installation fix (-repair option)
+#   Fixes what is safe, backing up every changed file, then runs -check again.
+#   Never changed: PAM (only the cerebro-cli postinst touches it), sudoers. Automatic updates
+#   ("on" file) re-enabled only when the check finds no error. cerebro-cli is reinstalled
+#   when its login chain is incomplete; -repair --no-cerebro-cli avoids it.
+##############################################################################
+
+rep_corr(){
+	nb_corr=$((nb_corr+1))
+	echo "  [`t "CORRIGÉ" "FIXED  "`]   $1"
+	log_file_only "`t "CORRECTION" "REPAIR"` `t "CORRIGÉ" "FIXED"` : $1"
+}
+rep_echec(){
+	nb_echec=$((nb_echec+1))
+	echo "  [`t "ÉCHEC " "FAILED"`]    $1"
+	log_file_only "`t "CORRECTION" "REPAIR"` `t "ÉCHEC" "FAILED"` : $1"
+}
+rep_manuel(){
+	nb_manuel=$((nb_manuel+1))
+	echo "  [`t "MANUEL" "MANUAL"`]    $1"
+	log_file_only "`t "CORRECTION" "REPAIR"` `t "MANUEL" "MANUAL"` : $1"
+}
+
+# Copie un fichier dans le dossier de sauvegarde de cette correction
+# Copies a file into the backup folder of this repair
+sauvegarde(){
+	[ -e "$1" ] || return 0
+	if [ -z "$dossier_sauvegarde" ]
+	then
+		dossier_sauvegarde="$updatefolder/sauvegardes/repair-`date +%Y%m%d-%H%M%S`"
+		mkdir -p "$dossier_sauvegarde"
+		chmod 700 "$updatefolder/sauvegardes"
+	fi
+	cp -a "$1" "$dossier_sauvegarde/`echo "$1" | sed 's%^/%%; s%/%_%g'`"
+}
+
+# Propriétaire root et droits 644 pour un fichier lu par cron / root owner and mode 644 for a cron file
+cron_droits(){
+	local f="$1" mode
+	[ -e "$f" ] || return 0
+	mode="`stat -c %a "$f"`"
+	if [ "`stat -c %U:%G "$f"`" != "root:root" ] || [ $(( 8#$mode & 8#022 )) -ne 0 ]
+	then
+		chown root:root "$f" && chmod 644 "$f" && rep_corr "$f : `t "propriétaire root, droits 644 (avant : $(stat -c %U "$f") $mode)" "owner root, mode 644 (before: $(stat -c %U "$f") $mode)"`"
+	fi
+}
+
+# CRLF et retour à la ligne final / CRLF and final newline
+cron_format(){
+	local f="$1"
+	[ -s "$f" ] || return 0
+	if grep -q $'\r' "$f"
+	then
+		sauvegarde "$f"
+		sed -i 's/\r$//' "$f" && rep_corr "$f : `t "fins de ligne Windows (CRLF) retirées" "Windows line endings (CRLF) removed"`"
+	fi
+	if [ -n "`tail -c 1 "$f"`" ]
+	then
+		sauvegarde "$f"
+		echo "" >> "$f" && rep_corr "$f : `t "retour à la ligne final ajouté" "final newline added"`"
+	fi
+}
+
+# /etc/crontab doit-il être réécrit avec le modèle ? Affiche la raison
+# Must /etc/crontab be rewritten from the template? Shows the reason
+crontab_a_reecrire(){
+	local ligne taches="" d
+	[ -s $cronfile ] || { t "absent ou vide" "missing or empty" ; return 0 ; }
+	grep -q '^SHELL=' $cronfile || { t "SHELL non défini" "SHELL not set" ; return 0 ; }
+	grep -q "$nom_script" $cronfile && { t "contient $nom_script" "contains $nom_script" ; return 0 ; }
+	while IFS= read -r ligne || [ -n "$ligne" ]
+	do
+		[[ "$ligne" =~ ^[[:space:]]*(#|$) ]] && continue
+		[[ "$ligne" =~ ^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*[[:space:]]*= ]] && continue
+		cron_ligne_ok "$ligne" > /dev/null || { t "ligne invalide : $ligne" "invalid line: $ligne" ; return 0 ; }
+		taches="$taches`echo "$ligne" | sed 's/[[:space:]]\+/ /g'`"$'\n'
+	done < $cronfile
+	for d in hourly daily weekly monthly
+	do
+		echo "$taches" | grep -q "run-parts.*/etc/cron.$d" || { t "pas de lancement de /etc/cron.$d" "/etc/cron.$d not run" ; return 0 ; }
+	done
+	[ -n "`echo -n "$taches" | sort | uniq -d`" ] && { t "tâches en double" "duplicate jobs" ; return 0 ; }
+	return 1
+}
+
+# $maj_cronfile doit-il être recréé ? Affiche la raison / Must $maj_cronfile be recreated? Shows the reason
+majcron_a_recreer(){
+	local ligne nb_update=0 nb_upgrade=0
+	[ -s $maj_cronfile ] || { t "absent ou vide" "missing or empty" ; return 0 ; }
+	while IFS= read -r ligne || [ -n "$ligne" ]
+	do
+		[[ "$ligne" =~ ^[[:space:]]*(#|$) ]] && continue
+		[[ "$ligne" =~ ^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*[[:space:]]*= ]] && continue
+		cron_ligne_ok "$ligne" > /dev/null || { t "ligne invalide : $ligne" "invalid line: $ligne" ; return 0 ; }
+		case "$ligne" in
+			*"$script_installe -update"*) nb_update=$((nb_update+1)) ;;
+			*"$script_installe -upgrade"*) nb_upgrade=$((nb_upgrade+1)) ;;
+			*"$nom_script"*) t "ligne vers un autre emplacement du script : $ligne" "line to another location of the script: $ligne" ; return 0 ;;
+		esac
+	done < $maj_cronfile
+	[ $nb_update -eq 1 ] || { t "$nb_update ligne(s) -update" "$nb_update -update line(s)" ; return 0 ; }
+	[ $nb_upgrade -eq 1 ] || { t "$nb_upgrade ligne(s) -upgrade" "$nb_upgrade -upgrade line(s)" ; return 0 ; }
+	return 1
+}
+
+# Chaîne d'ouverture de session de cerebro-cli incomplète ? Affiche ce qui manque
+# cerebro-cli login chain incomplete? Shows what is missing
+cerebro_cli_incomplet(){
+	local manque=""
+	[ -n "`paquet_version cerebro-cli`" ] || manque="$manque `t "paquet" "package"`"
+	[ -x /etc/security/acces-management ] || manque="$manque /etc/security/acces-management"
+	[ -x /etc/security/policy-run ] || manque="$manque /etc/security/policy-run"
+	grep -q '^[^#]*pam_exec\.so.*/etc/security/acces-management' $pam_common_auth 2>/dev/null || manque="$manque PAM-acces-management"
+	grep -q '^[^#]*pam_exec\.so.*/etc/security/policy-run' $pam_common_auth 2>/dev/null || manque="$manque PAM-policy-run"
+	grep -q "$cerebro_cli_dir/tmp/late.*policy-run-late" $incron_root 2>/dev/null || manque="$manque incron-late"
+	grep -lqs 'cerebro_user_policy' /etc/xdg/autostart/*.desktop /usr/share/autostart/*.desktop 2>/dev/null || manque="$manque autostart"
+	[ -n "$manque" ] && echo "$manque" && return 0
+	return 1
+}
+
+# Nettoyage du cache des paquets, sans toucher à ce qui sert à une installation en attente ou à une reprise
+# Package cache cleanup, keeping what a pending installation or a resume needs
+repair_cache_apt(){
+	local d=$apt_cache_tmp_dir nb taille mode partiels f n
+	echo ""
+	echo "=== `t "Cache des paquets" "Package cache"` ==="
+	if [ ! -d $d ]
+	then
+		creer_cache_apt && rep_corr "`t "Cache des paquets $d créé (root, 755)" "Package cache $d created (root, 755)"`"
+		return
+	fi
+	mode="`stat -c %a $d`"
+	if [ $(( 8#$mode & 8#002 )) -ne 0 ] || [ "`stat -c %U $d`" != "root" ] || [ ! -d $d/partial ]
+	then
+		creer_cache_apt && rep_corr "$d : `t "propriétaire root, droits 755, dossier partial prêt" "owner root, mode 755, partial folder ready"`"
+	fi
+	partiels="`find $d/partial -type f 2>/dev/null | wc -l`"
+	if [ "$partiels" -gt 0 ]
+	then
+		find $d/partial -type f -delete && rep_corr "`t "$partiels téléchargement(s) interrompu(s) supprimé(s)" "$partiels interrupted download(s) removed"`"
+	fi
+	n=0
+	for f in `cache_apt_illisibles`
+	do
+		rm -f "$f" && n=$((n+1))
+	done
+	[ $n -gt 0 ] && rep_corr "`t "$n paquet(s) illisible(s) supprimé(s) du cache" "$n unreadable package(s) removed from the cache"`"
+	nb="`find $d -maxdepth 1 -name '*.deb' | wc -l`"
+	taille="`du -sh $d 2>/dev/null | cut -f1`"
+	if [ -n "`dpkg --audit 2>/dev/null`" ]
+	then
+		rep_manuel "`t "Installation interrompue (dpkg --audit) : cache gardé pour la reprise ($nb paquet(s), $taille)" "Interrupted installation (dpkg --audit): cache kept for the resume ($nb package(s), $taille)"`"
+	elif [ -e $d/apt-cache.sig ] && [ "$nb" -eq 0 ]
+	then
+		removing $d/apt-cache.sig
+		removing $fichier_upgrade
+		rep_corr "`t "Téléchargement marqué terminé sans paquets : marqueurs retirés, la prochaine recherche retéléchargera" "Download marked done without packages: markers removed, the next search downloads again"`"
+	elif [ -e $fichier_upgrade ]
+	then
+		n=0
+		for f in `cache_apt_obsoletes`
+		do
+			rm -f "$f" && n=$((n+1))
+		done
+		[ $n -gt 0 ] && rep_corr "`t "Installation prévue : $n version(s) obsolète(s) retirée(s) du cache" "Installation planned: $n obsolete version(s) removed from the cache"`"
+	elif [ "$nb" -gt 0 ] || [ -e $d/apt-cache.sig ]
+	then
+		apt-get -o Dir::Cache::archives="$d" clean > /dev/null 2>&1
+		find $d -maxdepth 1 -name '*.deb' -delete
+		removing $d/apt-cache.sig
+		rep_corr "`t "Aucune installation prévue : cache vidé ($nb paquet(s), $taille libérés)" "No installation planned: cache emptied ($nb package(s), $taille freed)"`"
+	fi
+}
+
+repair_install(){
+	local raison raison2 v f u nb paquets cerebro_cli_option="$1"
+	if [ "`id -u`" -ne 0 ]
+	then
+		t "La correction doit être lancée en root" "The fix must be run as root"; echo
+		return 2
+	fi
+	if pgrep -f "$nom_script -up" > /dev/null || pgrep -f '^(/usr/bin/)?(apt|apt-get|dpkg|unattended-upgrade)( |$)' > /dev/null \
+		|| { command -v fuser > /dev/null && fuser /var/lib/dpkg/lock-frontend > /dev/null 2>&1 ; }
+	then
+		t "Une mise à jour ($nom_script ou apt) est en cours : correction annulée, relancer plus tard" "An update ($nom_script or apt) is running: fix cancelled, try again later"; echo
+		log_file_only "`t "CORRECTION annulée : mise à jour en cours" "REPAIR cancelled: update running"`"
+		return 2
+	fi
+	showtitle "`t "Correction du poste" "Fixing computer"` `hostname` - `date '+%d/%m/%Y %H:%M'`"
+	export DEBIAN_FRONTEND=noninteractive
+
+	echo ""
+	echo "=== `t "Paquets et services" "Packages and services"` ==="
+	if [ -n "`dpkg --audit 2>/dev/null`" ]
+	then
+		if dpkg --configure -a --force-confdef --force-confold >> $logfile 2>&1 && [ -z "`dpkg --audit 2>/dev/null`" ]
+		then
+			rep_corr "`t "Paquets partiellement installés : dpkg --configure -a" "Partially installed packages: dpkg --configure -a"`"
+		else
+			rep_echec "`t "dpkg --configure -a n'a pas tout corrigé (voir dpkg --audit)" "dpkg --configure -a did not fix everything (see dpkg --audit)"`"
+		fi
+	fi
+	paquets=""
+	command -v fping > /dev/null || paquets="$paquets fping"
+	command -v bc > /dev/null || paquets="$paquets bc"
+	[ -n "`paquet_version incron`" ] || paquets="$paquets incron"
+	if [ -n "$paquets" ]
+	then
+		if apt-get install -y -o DPkg::options::="--force-confdef" -o DPkg::options::="--force-confold" $paquets >> $logfile 2>&1
+		then
+			rep_corr "`t "Paquet(s) installé(s)" "Package(s) installed"` :$paquets"
+		else
+			rep_echec "`t "Installation impossible" "Cannot install"` :$paquets (`t "dépôt injoignable ?" "repository unreachable?"`)"
+		fi
+	fi
+	for v in cron incron
+	do
+		if [ -n "`paquet_version $v`" ] && ! service_actif $v
+		then
+			if systemctl enable --now $v >> $logfile 2>&1 && service_actif $v
+			then
+				rep_corr "`t "Service $v démarré et activé" "Service $v started and enabled"`"
+			else
+				rep_echec "`t "Service $v ne démarre pas (systemctl status $v)" "Service $v does not start (systemctl status $v)"`"
+			fi
+		fi
+	done
+
+	repair_cache_apt
+
+	echo ""
+	echo "=== cerebro-cli ==="
+	if raison="`cerebro_cli_incomplet`"
+	then
+		if [ "$cerebro_cli_option" != "--sans-cerebro-cli" ] && [ "$cerebro_cli_option" != "--no-cerebro-cli" ]
+		then
+			sauvegarde $pam_common_auth
+			sauvegarde $incron_root
+			if apt-get install -y --reinstall -o DPkg::options::="--force-confdef" -o DPkg::options::="--force-confold" cerebro-cli >> $logfile 2>&1 \
+				|| { apt-get update >> $logfile 2>&1 && apt-get install -y --reinstall -o DPkg::options::="--force-confdef" -o DPkg::options::="--force-confold" cerebro-cli >> $logfile 2>&1 ; }
+			then
+				if raison="`cerebro_cli_incomplet`"
+				then
+					rep_echec "`t "cerebro-cli réinstallé mais toujours incomplet" "cerebro-cli reinstalled but still incomplete"` :$raison"
+				else
+					rep_corr "`t "cerebro-cli réinstallé : chaîne d'ouverture de session complète" "cerebro-cli reinstalled: login chain complete"`"
+				fi
+			else
+				rep_echec "`t "Réinstallation de cerebro-cli impossible (voir $logfile)" "Cannot reinstall cerebro-cli (see $logfile)"`"
+			fi
+		else
+			rep_manuel "`t "Chaîne d'ouverture de session incomplète ($raison ) : non réinstallé ; apt install --reinstall cerebro-cli" "Login chain incomplete ($raison ): not reinstalled; apt install --reinstall cerebro-cli"`"
+		fi
+	fi
+	if [ -e $pam_common_auth ] && [ "`grep -E 'pam_exec\.so[[:space:]]+/etc/security/(policy-run|acces-management|u2f)|pam_u2f\.so' $pam_common_auth | sort | uniq -d | wc -l`" -gt 0 ]
+	then
+		rep_manuel "$pam_common_auth : `t "lignes Cerebro en double, à corriger à la main" "duplicate Cerebro lines, to fix by hand"`"
+	fi
+	if command -v visudo > /dev/null && ! visudo -cq > /dev/null 2>&1
+	then
+		rep_manuel "`t "sudoers invalide : corriger avec visudo" "sudoers invalid: fix with visudo"`"
+	fi
+	if [ -d $cerebro_cli_dir/tmp ] && [ ! -d $cerebro_cli_dir/tmp/late ]
+	then
+		mkdir -p $cerebro_cli_dir/tmp/late && rep_corr "$cerebro_cli_dir/tmp/late : `t "recréé" "recreated"`"
+	fi
+	if ! pgrep -f policy-run-late.sh > /dev/null
+	then
+		f=$cerebro_cli_dir/tmp/late/start_late.lock
+		if [ -e $f ] && [ -n "`find $f -mmin +$late_lock_age_max 2>/dev/null`" ]
+		then
+			rm -f $f && rep_corr "`t "Verrou de passe tardive de plus de 4 jours supprimé" "Late run lock older than 4 days removed"` ($f)"
+		fi
+		f=$cerebro_cli_dir/tmp/late/start_late
+		if [ -s $f ] && [ -n "$user" ] && [ "`cat $f`" != "$user" ]
+		then
+			rep_corr "`t "start_late de $(cat $f) supprimé (session ouverte : $user)" "start_late of $(cat $f) removed (open session: $user)"`"
+			rm -f $f
+		fi
+	fi
+
+	echo ""
+	echo "=== `t "Script de mise à jour" "Update script"` ==="
+	if [ ! -e $script_installe ] && [ -s $script_paquet ]
+	then
+		ln -sf $script_paquet $script_installe && rep_corr "$script_installe : `t "lien vers" "link to"` $script_paquet"
+	elif [ ! -s $script_installe ] && [ -s "$0" ] && bash -n "$0"
+	then
+		mkdir -p "`dirname $script_installe`"
+		cp "$0" $script_installe && chmod 755 $script_installe && rep_corr "$script_installe : `t "installé depuis" "installed from"` $0"
+	elif [ -s $script_installe ] && ! cmp -s "$0" $script_installe
+	then
+		rep_manuel "`t "$script_installe diffère du script lancé ($0) : remplacer à la main si $0 est la bonne version" "$script_installe differs from the running script ($0): replace by hand if $0 is the right version"`"
+	fi
+	for f in $updatefolder $updatefolder/incron
+	do
+		[ -d $f ] || { mkdir -p $f && chmod 755 $f && rep_corr "$f : `t "recréé" "recreated"`" ; }
+	done
+	# Dossier surveillé par incron : la session (déverrouillage) y écrit / Watched by incron: the session writes there
+	chmod 777 $updatefolder/incron
+	v="`cat $fichier_report 2>/dev/null`"
+	case "$v" in
+		0|1|2|3) ;;
+		*) echo "0" > $fichier_report && rep_corr "`t "Compteur de reports remis à 0 (était « $v »)" "Postponement counter reset to 0 (was '$v')"`" ;;
+	esac
+	for f in reposerial_main reposerial_custom
+	do
+		if ! grep -q '%#%[0-9]\{14\}%#%' $updatefolder/$f 2>/dev/null
+		then
+			sauvegarde $updatefolder/$f
+			echo "%#%00000000000000%#%" > $updatefolder/$f && rep_corr "$f : `t "réinitialisé (prochaine recherche comparée à zéro)" "reset (next search compared to zero)"`"
+		fi
+	done
+	[ -e $fichier_lastrun ] || touch $fichier_lastrun
+	if [ -e $incron_root ] || [ -d "`dirname $incron_root`" ]
+	then
+		nb="`grep -c "$script_installe" $incron_root 2>/dev/null`"
+		if [ "${nb:-0}" -ne 1 ]
+		then
+			sauvegarde $incron_root
+			[ -e $incron_root ] && sed -i "\#$script_installe#d" $incron_root
+			echo "$updatefolder/incron IN_CLOSE_WRITE $script_installe -update" >> $incron_root
+			chmod 600 $incron_root
+			incrontab --reload > /dev/null 2>&1
+			rep_corr "`t "incron : entrée $nom_script remise en place (${nb:-0} avant)" "incron: $nom_script entry put back (${nb:-0} before)"`"
+		fi
+	fi
+
+	for u in `icone_utilisateurs`
+	do
+		f="`bureau_utilisateur "$u"`"
+		if [ -n "$f" ] && { [ ! -x "$f/$nom_icone" ] || [ ! -x $lanceur_icone ] ; }
+		then
+			installer_icone "$u" > /dev/null && rep_corr "`t "Icône de mise à jour remise sur le bureau de $u" "Update icon put back on $u's desktop"`"
+		fi
+	done
+
+	echo ""
+	echo "=== `t "Planification (cron)" "Schedule (cron)"` ==="
+	for f in /etc/cron.d/*
+	do
+		[ -f "$f" ] && [ "$f" != "$maj_cronfile" ] && grep -q "$script_installe" "$f" || continue
+		sauvegarde "$f"
+		if [ -z "`grep -v '^[[:space:]]*\(#\|$\)' "$f" | grep -v '^[A-Za-z_][A-Za-z0-9_]*=' | grep -v "$script_installe"`" ]
+		then
+			rm -f "$f" && rep_corr "$f : `t "supprimé (ne contenait que $nom_script, planifié en double)" "removed (only held $nom_script, scheduled twice)"`"
+		else
+			sed -i "\#$script_installe#d" "$f" && rep_corr "$f : `t "lignes $nom_script retirées (planifiées en double)" "$nom_script lines removed (scheduled twice)"`"
+		fi
+	done
+	for f in /var/spool/cron/crontabs/*
+	do
+		[ -f "$f" ] && grep -q "$script_installe" "$f" || continue
+		u="`basename "$f"`"
+		sauvegarde "$f"
+		crontab -l -u "$u" 2>/dev/null | grep -v "$script_installe" | crontab -u "$u" - && rep_corr "`t "Crontab de $u : lignes $nom_script retirées (planifiées en double)" "Crontab of $u: $nom_script lines removed (scheduled twice)"`"
+	done
+	cron_droits $maj_cronfile
+	cron_format $maj_cronfile
+	if raison="`majcron_a_recreer`"
+	then
+		sauvegarde $maj_cronfile
+		sauvegarde $cronfile    # cron_setup réécrit aussi /etc/crontab si besoin / may also rewrite /etc/crontab
+		rm -f $maj_cronfile
+		jour=1
+		cron_setup midi > /dev/null 2>&1
+		cron_setup soir > /dev/null 2>&1
+		chown root:root $maj_cronfile
+		chmod 644 $maj_cronfile
+		if raison2="`majcron_a_recreer`"
+		then
+			rep_echec "`t "$maj_cronfile toujours incorrect après recréation" "$maj_cronfile still wrong after recreation"` : $raison2"
+		else
+			rep_corr "`t "$maj_cronfile recréé ($raison) : recherche lundi midi, installation lundi soir" "$maj_cronfile recreated ($raison): search Monday noon, installation Monday evening"`"
+		fi
+	fi
+	cron_droits $cronfile
+	cron_format $cronfile
+	if raison="`crontab_a_reecrire`"
+	then
+		sauvegarde $cronfile
+		crontab_modele
+		chown root:root $cronfile
+		chmod 644 $cronfile
+		rep_corr "`t "$cronfile réécrit avec le modèle du script ($raison) ; ancien fichier dans la sauvegarde" "$cronfile rewritten with the script template ($raison); old file in the backup"`"
+	fi
+	for v in hourly daily weekly monthly
+	do
+		[ -d /etc/cron.$v ] || { mkdir -p /etc/cron.$v && rep_corr "/etc/cron.$v : `t "recréé" "recreated"`" ; }
+	done
+
+	echo ""
+	echo "=== `t "Dépôts" "Repositories"` ==="
+	f="`repo_type_poste`"
+	[ "$f" == "testing" ] && v="$testing_repo" || v="$stable_repo"
+	if ! { [ "`tail -n 1 /etc/apt/sources.list 2>/dev/null`" == "#$f" ] && grep -q "^deb .*http://$v/ubuntu/local-custom-$ubuntuversion $ubuntuversion custom" /etc/apt/sources.list 2>/dev/null ; }
+	then
+		sauvegarde /etc/apt/sources.list
+		source_list > /dev/null 2>&1
+		if grep -q "^deb .*http://$v/ubuntu/local-custom-$ubuntuversion $ubuntuversion custom" /etc/apt/sources.list
+		then
+			rep_corr "`t "sources.list réécrit (dépôt $f $v)" "sources.list rewritten ($f repository $v)"`"
+		else
+			rep_echec "`t "sources.list : réécriture impossible" "sources.list: cannot rewrite"`"
+		fi
+	fi
+	if [ -n "$dh_space" ] && [ "$dh_space" -le "$free_space_limit_int" ]
+	then
+		rep_manuel "`t "Espace libre insuffisant sur /home ($dh_space_int G, $free_space_limit nécessaires)" "Not enough free space on /home ($dh_space_int G, $free_space_limit needed)"`"
+	fi
+
+	# Réactivation des mises à jour automatiques : seulement si la vérification ne trouve aucune erreur
+	# Automatic updates re-enabled only when the check finds no error
+	if [ ! -e $updatefolder/on ]
+	then
+		echo ""
+		echo "=== `t "Mises à jour automatiques" "Automatic updates"` ==="
+		f="`( log_file_only(){ : ; } ; check_install ) 2>&1`"
+		if [ $? -ne 2 ]
+		then
+			touch $updatefolder/on && rep_corr "`t "Mises à jour automatiques réactivées ($updatefolder/on) : aucune erreur à la vérification" "Automatic updates re-enabled ($updatefolder/on): no error at the check"`"
+		else
+			rep_manuel "`t "Mises à jour automatiques non réactivées : $(echo "$f" | grep -cE '\[(ERREUR|ERROR)\]') erreur(s) à corriger d'abord" "Automatic updates not re-enabled: $(echo "$f" | grep -cE '\[(ERREUR|ERROR)\]') error(s) to fix first"`"
+		fi
+	fi
+
+	echo ""
+	echo "=== `t "Bilan de la correction : $nb_corr corrigé(s), $nb_echec échec(s), $nb_manuel action(s) manuelle(s)" "Fix summary: $nb_corr fixed, $nb_echec failed, $nb_manuel manual action(s)"` ==="
+	[ -n "$dossier_sauvegarde" ] && echo "    `t "Fichiers d'origine sauvegardés dans" "Original files backed up in"` $dossier_sauvegarde"
+	log_file_only "`t "CORRECTION" "REPAIR"` `t "Bilan" "Summary"` : $nb_corr / $nb_echec / $nb_manuel, `t "sauvegarde" "backup"` : ${dossier_sauvegarde:-`t "aucune" "none"`}"
+	echo ""
+	nb_ok=0; nb_att=0; nb_err=0
+	check_install
+}
+
+##############################################################################
+# Icône de mise à jour manuelle sur le bureau / Manual update icon on the desktop
+#   -icone utilisateur [...]          ajoute et installe l'icône / adds and installs the icon
+#   -icone-retirer utilisateur [...]  retire l'icône / removes the icon
+#   -icone-liste                      état de chaque utilisateur / state of each user
+# L'icône ouvre un terminal qui lance « sudo cerebro-desktop-update -m » (droits sudo nécessaires).
+# The icon opens a terminal that runs "sudo cerebro-desktop-update -m" (sudo rights needed).
+##############################################################################
+
+# Dossier Bureau d'un utilisateur (xdg-user-dirs, sinon Bureau ou Desktop) / User desktop folder
+bureau_utilisateur(){
+	local u="$1" home dir=""
+	home="`getent passwd "$u" | cut -d: -f6`"
+	[ -n "$home" ] && [ -d "$home" ] || return 1
+	if [ -r "$home/.config/user-dirs.dirs" ]
+	then
+		dir="`grep '^XDG_DESKTOP_DIR=' "$home/.config/user-dirs.dirs" | cut -d= -f2- | tr -d '"' | sed "s#\\$HOME#$home#"`"
+	fi
+	if [ -z "$dir" ] || [ ! -d "$dir" ]
+	then
+		for dir in "$home/Bureau" "$home/Desktop" ""
+		do
+			[ -n "$dir" ] && [ -d "$dir" ] && break
+		done
+	fi
+	[ -n "$dir" ] && [ -d "$dir" ] && echo "$dir"
+}
+
+# L'utilisateur peut-il lancer ce script avec sudo ? / Can the user run this script with sudo?
+sudo_autorise(){
+	sudo -n -l -U "$1" 2>/dev/null | grep -qE '\(ALL( *: *ALL)?\) *(NOPASSWD: *)?ALL'
+}
+
+# Lanceur appelé par l'icône (textes dans la langue de l'utilisateur)
+# Launcher called by the icon (texts in the user's language)
+ecrire_lanceur_icone(){
+	local contenu
+	contenu="#!/bin/bash
+# Lanceur de l'icône « Mise à jour du poste » / \"Computer update\" icon launcher ($nom_script -icone)
+case \"\${LANG:-en}\" in
+	fr*) titre='=== Mise à jour manuelle du poste ==='; mdp=\"Votre mot de passe vous est demandé pour les droits d'administration.\"; err='La mise à jour s’est terminée avec une erreur (code'; fin='Appuyez sur Entrée pour fermer cette fenêtre' ;;
+	*) titre='=== Manual computer update ==='; mdp='Your password is asked for administration rights.'; err='The update ended with an error (code'; fin='Press Enter to close this window' ;;
+esac
+echo \"\$titre\"
+echo \"\$mdp\"
+echo \"\"
+sudo /bin/bash $script_installe -m
+rc=\$?
+echo \"\"
+[ \$rc -ne 0 ] && echo \"\$err \$rc).\"
+read -r -p \"\$fin\" reponse
+exit \$rc"
+	if [ "`cat $lanceur_icone 2>/dev/null`" != "$contenu" ]
+	then
+		mkdir -p "`dirname $lanceur_icone`"
+		echo "$contenu" > $lanceur_icone
+		chmod 755 $lanceur_icone
+		chown root:root $lanceur_icone
+	fi
+}
+
+# Contenu du fichier .desktop (nom traduit par Name[fr]) / .desktop file content (name translated by Name[fr])
+contenu_icone(){
+	local terminal="konsole --hide-menubar -e"
+	command -v konsole > /dev/null || terminal="x-terminal-emulator -e"
+	echo "[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Computer update
+Name[fr]=Mise à jour du poste
+Comment=Runs the manual computer update (password asked)
+Comment[fr]=Lance la mise à jour manuelle du poste (mot de passe demandé)
+Icon=system-software-update
+Exec=$terminal $lanceur_icone
+Terminal=false
+Categories=System;"
+}
+
+# Installe (ou remet) l'icône d'un utilisateur ; renvoie 1 si impossible
+# Installs (or puts back) the icon of a user; returns 1 when impossible
+installer_icone(){
+	local u="$1" bureau f groupe
+	bureau="`bureau_utilisateur "$u"`"
+	if [ -z "$bureau" ]
+	then
+		t "pas encore de bureau (l'icône sera posée après sa première connexion)" "no desktop yet (the icon will be added after the first login)"; echo
+		return 1
+	fi
+	f="$bureau/$nom_icone"
+	ecrire_lanceur_icone
+	if [ "`cat "$f" 2>/dev/null`" != "`contenu_icone`" ] || [ ! -x "$f" ]
+	then
+		groupe="`id -gn "$u"`"
+		contenu_icone > "$f"
+		chown "$u:$groupe" "$f"
+		chmod 755 "$f"
+		echo "`t "icône installée" "icon installed"` ($f)"
+		log "`t "Icône de mise à jour installée pour $u" "Update icon installed for $u"` ($f)"
+	else
+		echo "`t "icône déjà en place" "icon already there"` ($f)"
+	fi
+	return 0
+}
+
+icone_utilisateurs(){
+	[ -s $fichier_icone_utilisateurs ] && grep -v '^[[:space:]]*$' $fichier_icone_utilisateurs
+}
+
+# Remet l'icône pour chaque utilisateur de la liste (à chaque passage)
+# Puts the icon back for each user of the list (at each run)
+maj_icones(){
+	local u
+	for u in `icone_utilisateurs`
+	do
+		installer_icone "$u" > /dev/null
+	done
+}
+
+icone_ajouter(){
+	local u
+	if [ $# -eq 0 ]
+	then
+		echo "Usage : $nom_script -icone `t "utilisateur [utilisateur ...]" "user [user ...]"`"
+		return 1
+	fi
+	mkdir -p $updatefolder
+	for u in "$@"
+	do
+		if ! [[ "$u" =~ ^[a-zA-Z0-9._-]+$ ]] || ! id "$u" > /dev/null 2>&1
+		then
+			echo "  [`t "ERREUR" "ERROR"`]    $u : `t "utilisateur inconnu" "unknown user"`"
+			continue
+		fi
+		grep -qx "$u" $fichier_icone_utilisateurs 2>/dev/null || echo "$u" >> $fichier_icone_utilisateurs
+		chmod 644 $fichier_icone_utilisateurs
+		if sudo_autorise "$u"
+		then
+			echo "  [OK]        $u : `installer_icone "$u"`"
+		else
+			echo "  [`t "ATTENTION" "WARNING"`] $u : `installer_icone "$u"` ; `t "pas de droits sudo, le mot de passe sera refusé" "no sudo rights, the password will be refused"`"
+		fi
+	done
+}
+
+icone_retirer(){
+	local u bureau
+	if [ $# -eq 0 ]
+	then
+		echo "Usage : $nom_script -icone-retirer `t "utilisateur [utilisateur ...]" "user [user ...]"`"
+		return 1
+	fi
+	for u in "$@"
+	do
+		[[ "$u" =~ ^[a-zA-Z0-9._-]+$ ]] || { echo "  [`t "ERREUR" "ERROR"`]    $u : `t "nom invalide" "invalid name"`" ; continue ; }
+		[ -e $fichier_icone_utilisateurs ] && sed -i "/^$u\$/d" $fichier_icone_utilisateurs
+		bureau="`bureau_utilisateur "$u"`"
+		if [ -n "$bureau" ] && [ -e "$bureau/$nom_icone" ]
+		then
+			rm -f "$bureau/$nom_icone"
+			echo "  [OK]        $u : `t "icône retirée" "icon removed"`"
+			log "`t "Icône de mise à jour retirée pour $u" "Update icon removed for $u"`"
+		else
+			echo "  [OK]        $u : `t "retiré de la liste (pas d'icône sur son bureau)" "removed from the list (no icon on the desktop)"`"
+		fi
+	done
+}
+
+icone_liste(){
+	local u bureau etat
+	if [ -z "`icone_utilisateurs`" ]
+	then
+		echo "  `t "Aucun utilisateur n'a l'icône de mise à jour" "No user has the update icon"`"
+		return 0
+	fi
+	for u in `icone_utilisateurs`
+	do
+		bureau="`bureau_utilisateur "$u"`"
+		if [ -n "$bureau" ] && [ -x "$bureau/$nom_icone" ]
+		then
+			etat="`t "icône en place" "icon in place"`"
+		elif [ -n "$bureau" ]
+		then
+			etat="`t "icône absente (remise au prochain passage)" "icon missing (put back at the next run)"`"
+		else
+			etat="`t "pas encore de bureau" "no desktop yet"`"
+		fi
+		sudo_autorise "$u" && etat="$etat, `t "droits sudo OK" "sudo rights OK"`" || etat="$etat, `t "PAS de droits sudo" "NO sudo rights"`"
+		echo "  $u : $etat"
+	done
+}
+
+afficher_aide(){
+	if [ "$FR" = "1" ]
+	then
+		echo ""
+		echo "Utilisation : $nom_script <option> [--lang fr|en]
+	-i       installer (numéros de série initiaux, planification, incron)
+	-ia      initialiser (dossiers, planification, incron)
+	-ud      chercher les mises à jour et télécharger les paquets (aussi -update)
+	-ug      installer les paquets téléchargés (aussi -upgrade)
+	-m       mise à jour manuelle
+	-check (ou -c)   vérifier cerebro-cli, le script et /etc/crontab
+	-repair (ou -r)  corriger ce qui peut l'être sans risque, puis vérifier
+	                 (réinstalle cerebro-cli si sa chaîne d'ouverture de session est incomplète)
+	-repair --sans-cerebro-cli : correction sans réinstallation de cerebro-cli
+	-icone utilisateur [...]          icône « Mise à jour du poste » sur le bureau
+	-icone-retirer utilisateur [...]  retirer l'icône
+	-icone-liste                      utilisateurs qui ont l'icône
+	-postinst   activer sans remettre à zéro (utilisé par le paquet cerebro-cli)
+	-disable    désactiver : planification cron et incron retirées, dossier et journal gardés"
+	else
+		echo ""
+		echo "Usage: $nom_script <option> [--lang fr|en]
+	-i       install (initial serials, schedule, incron)
+	-ia      initialize (folders, schedule, incron)
+	-ud      look for updates and download the packages (also -update)
+	-ug      install the downloaded packages (also -upgrade)
+	-m       manual update
+	-check (or -c)   check cerebro-cli, the script and /etc/crontab
+	-repair (or -r)  fix what can safely be fixed, then check
+	                 (reinstalls cerebro-cli when its login chain is incomplete)
+	-repair --no-cerebro-cli: fix without reinstalling cerebro-cli
+	-icone user [...]          \"Computer update\" icon on the desktop
+	-icone-retirer user [...]  remove the icon
+	-icone-liste               users who have the icon
+	-postinst   enable without resetting (used by the cerebro-cli package)
+	-disable    disable: cron and incron schedule removed, folder and log kept"
+	fi
+}
+
+##############################################################################
+# Programme principal / Main program
+##############################################################################
+
+mkdir -p "`dirname $logfile`"
+log "`t "Début du script de mise à jour - version $version_script - mode $mode_script - option ${1:-aucune} ${2}" "Update script start - version $version_script - mode $mode_script - option ${1:-none} ${2}"`"
+
+if [ "$1" == "-ia" ]
+then
+	log "`t "Installation et activation" "Installation and activation"`"
+	mkdir -p $updatefolder $updatefolder/incron
+	chmod 755 $updatefolder
+	# Dossier surveillé par incron : écrit par la session au déverrouillage / Written by the session at unlock
+	chmod 777 $updatefolder/incron
+	for f in $dossier_messages $dossier_questions
+	do
+		[ -n "$f" ] && mkdir -p "$f" && chmod 777 "$f"
+	done
+	touch $updatefolder/on
+	jour=1
+	cron_setup midi
+	cron_setup soir
+	incron_setup
+	echo "0" > $fichier_report
+	echo "00/00/00" > $fichier_lastrun
+	echo "%#%00000000000000%#%" > $updatefolder/reposerial_main
+	echo "%#%00000000000000%#%" > $updatefolder/reposerial_custom
+	exit 0
+fi
+
+# Activation par le paquet cerebro-cli : idempotente, ne remet pas les numéros de série à zéro
+# Enabled by the cerebro-cli package: idempotent, does not reset the serials
+if [ "$1" == "-postinst" ]
+then
+	log "`t "Activation par le paquet cerebro-cli" "Enabled by the cerebro-cli package"`"
+	mkdir -p $updatefolder $updatefolder/incron
+	chmod 755 $updatefolder
+	chmod 777 $updatefolder/incron
+	[ -e $updatefolder/on ] || touch $updatefolder/on
+	[ -s $fichier_report ] || echo "0" > $fichier_report
+	[ -s $fichier_lastrun ] || echo "00/00/00" > $fichier_lastrun
+	for f in reposerial_main reposerial_custom
+	do
+		[ -s $updatefolder/$f ] || echo "%#%00000000000000%#%" > $updatefolder/$f
+	done
+	if [ ! -s $maj_cronfile ]
+	then
+		jour=1
+		cron_setup midi > /dev/null
+		cron_setup soir > /dev/null
+	fi
+	incron_setup
+	exit 0
+fi
+
+# Désactivation : planification retirée, dossier de travail et journal gardés
+# Disabling: schedule removed, work folder and log kept
+if [ "$1" == "-disable" ] || [ "$1" == "-desactiver" ]
+then
+	log "`t "Désactivation : planification cron et incron retirées" "Disabling: cron and incron schedule removed"`"
+	rm -f $maj_cronfile
+	if [ -e $incron_root ] && grep -q "$nom_script" $incron_root
+	then
+		sed -i "/$nom_script/d" $incron_root
+		incrontab --reload > /dev/null 2>&1
+	fi
+	exit 0
+fi
+
+case "$1" in
+	-icone)
+		shift
+		log "`t "Icône de mise à jour : ajout de" "Update icon: adding"` $*"
+		icone_ajouter "$@"
+		exit $?
+	;;
+	-icone-retirer)
+		shift
+		log "`t "Icône de mise à jour : retrait de" "Update icon: removing"` $*"
+		icone_retirer "$@"
+		exit $?
+	;;
+	-icone-liste)
+		icone_liste
+		exit 0
+	;;
+esac
+
+if [ "$1" == "-repair" ] || [ "$1" == "-r" ]
+then
+	log "`t "Correction de l'installation" "Fixing the installation"` $2"
+	repair_install "$2"
+	ret=$?
+	log "`t "Fin de la correction (code $ret)" "End of the fix (code $ret)"`"
+	exit $ret
+fi
+
+if [ "$1" == "-check" ] || [ "$1" == "-c" ]
+then
+	log "`t "Vérification de l'installation" "Checking the installation"`"
+	check_install
+	ret=$?
+	log "`t "Fin de la vérification (code $ret)" "End of the check (code $ret)"`"
+	exit $ret
+fi
+
+# Argument inconnu : aide immédiate, sans test réseau ni attente du VPN
+# Unknown argument: help right away, without network test or VPN wait
+case "$1" in
+	-i|-update|-ud|-upgrade|-ug|-m) ;;
+	*)
+		log "`t "Argument inconnu : « $1 »" "Unknown argument: '$1'"`"
+		afficher_aide
+		exit 1
+	;;
+esac
+
+# Poste hors des réseaux internes : attente d'un VPN (OpenVPN ou WireGuard) ; pas pour -m
+# Computer outside the internal networks: wait for a VPN (OpenVPN or WireGuard); not for -m
+if [ "$1" != "-m" ] && hors_reseau_interne
+then
+	if [ $dev_prod == 'prod' ]
+	then
+		if vpn_actif
+		then
+			log "`t "VPN déjà monté ($(vpn_interface)) : pas d'attente" "VPN already up ($(vpn_interface)): no wait"`"
+		elif [ "$nombre_utilisateur" -gt 0 ]
+		then
+			log "`t "Attente du VPN : $temps_attente secondes ..." "Waiting for the VPN: $temps_attente seconds ..."`"
+			k=0
+			while [ "$k" -lt "$temps_attente" ]
+			do
+				((k=k+1))
+				sleep 1
+				if vpn_actif
+				then
+					log "`t "VPN détecté ($(vpn_interface)) après $k s" "VPN detected ($(vpn_interface)) after $k s"`"
+					break
+				fi
+			done
+		fi
+	fi
+elif [ "$1" == "-m" ]
+then
+	log "`t "Mise à jour manuelle : pas de vérification du VPN" "Manual update: no VPN check"`"
+fi
+
+# État du dépôt (stable ou testing), lu après l'attente du VPN ; sans adresse configurée : « on »
+# Repository state (stable or testing), read after the VPN wait; without a configured address: "on"
+if [ -n "$url_etat_depot" ]
+then
+	url_etat="`url_modele "$url_etat_depot" "$(repo_type_poste)"`"
+	status_repository="`wget -qO- "$url_etat" | tr -d '[:space:]'`"
+	log "`t "État du dépôt $(repo_type_poste) : '$status_repository' ($url_etat)" "State of the $(repo_type_poste) repository: '$status_repository' ($url_etat)"`"
+else
+	status_repository="on"
+fi
+
+# Mise à jour manuelle (-m) : décision de l'opérateur, ni l'état du dépôt ni le fichier « on » ne la bloquent
+# Manual update (-m): the operator decides, neither the repository state nor the "on" file block it
+if [ "$1" == "-m" ] && { [ "$status_repository" != "on" ] || [ ! -e $updatefolder/on ] ; }
+then
+	log "`t "Mise à jour manuelle : état du dépôt '$status_repository' et fichier on ignorés" "Manual update: repository state '$status_repository' and on file ignored"`"
+fi
+if [ "$status_repository" == "on" ] || [ $dev_prod == "dev" ] || [ "$1" == "-m" ]
+then
+	if [ -e $updatefolder/on ] || [ "$1" == "-m" ]
+	then
+		# Espace disponible pour le cache des paquets / Free space for the package cache
+		if [ $dh_space -gt $free_space_limit_int ]
+		then
+			log "`t "Espace libre : $dh_space_int G sur $apt_cache_tmp_dir" "Free space: $dh_space_int G on $apt_cache_tmp_dir"`"
+		else
+			{
+				t "Espace libre : $dh_space_int G sur $apt_cache_tmp_dir" "Free space: $dh_space_int G on $apt_cache_tmp_dir"; echo
+				t "$free_space_limit nécessaires !!" "$free_space_limit needed!!"; echo
+				echo ""
+			} > /tmp/list.mail
+			for util in $listeutilisateurespace
+			do
+				[ -e /home/$util ] || continue
+				if [ `find /home/$util -xdev -type f -size +10M | wc -l` -gt 0 ]
+				then
+					t "Fichiers de plus de 10 Mo de l'utilisateur : $util" "Files over 10 MB of user: $util" >> /tmp/list.mail; echo >> /tmp/list.mail
+					find /home/$util -xdev -type f -size +10M -printf '%p\n  %s o, %TY-%Tm-%Td\n' >> /tmp/list.mail
+				else
+					t "Pas de fichier de plus de 10 Mo pour $util" "No file over 10 MB for $util" >> /tmp/list.mail; echo >> /tmp/list.mail
+				fi
+			done
+			echo "Subject: `t "Mise à jour auto sur $HOSTNAME, problème d'espace" "Automatic update on $HOSTNAME, disk space problem"`" | cat - /tmp/list.mail | sendmail -f "$from_admin_mail" $to_admin_mail
+			rm -f /tmp/list.mail
+			exit 1
+		fi
+
+		case $1 in
+			-i)
+				log "`t "Installation du script (-i)" "Script installation (-i)"`"
+				mkdir -p $updatefolder
+				repo_type="`repo_type_poste`"
+				if [ ! -s $updatefolder/reposerial_custom ]
+				then
+					serial="`cerebro_get "$chk_url/update_${repo_type}_custom/$dist_name"`"
+					serial_valide "$serial" && echo "$serial" > $updatefolder/reposerial_custom || log "`t "ATTENTION : pas de date pour le dépôt personnalisé $dist_name" "WARNING: no date for the custom repository $dist_name"`"
+				fi
+				if [ ! -s $updatefolder/reposerial_main ]
+				then
+					serial="`cerebro_get "$chk_url/update_$repo_type/-"`"
+					serial_valide "$serial" && echo "$serial" > $updatefolder/reposerial_main || log "`t "ATTENTION : pas de date pour le dépôt principal update_$repo_type" "WARNING: no date for the main repository update_$repo_type"`"
+				fi
+				log "`t "Numéros de série d'origine" "Initial serials"` : custom `cat $updatefolder/reposerial_custom 2>/dev/null` - main `cat $updatefolder/reposerial_main 2>/dev/null`"
+				jour=1
+				cron_setup midi
+				cron_setup soir
+				incron_setup
+				echo "0" > $fichier_report
+			;;
+			-update|-ud)
+				log "`t "Recherche des mises à jour (-update)" "Update search (-update)"`"
+				# Lancement depuis un terminal : le jour et la dernière exécution ne bloquent pas
+				# Run from a terminal: the day and the last run do not block
+				lancement_manuel=0
+				if [ -t 0 ]
+				then
+					lancement_manuel=1
+					log "`t "Lancement manuel depuis un terminal : contrôles du jour et de la dernière exécution ignorés" "Manual run from a terminal: day and last run checks ignored"`"
+				fi
+				if contains "`date +%u`" "$update_day" || [ $lancement_manuel -eq 1 ]
+				then
+					if [ "`cat $fichier_lastrun 2>/dev/null`" != "`date +%d-%m-%y`" ] || [ $lancement_manuel -eq 1 ] || [ $dev_prod == "dev" ]
+					then
+						# Déclenchement par incron (déverrouillage de session) hors des réseaux internes
+						# Triggered by incron (session unlock) outside the internal networks
+						if [ -e $updatefolder/incron/update ] && hors_reseau_interne
+						then
+							log "`t "Déclenchement au déverrouillage (incron)" "Triggered at unlock (incron)"`"
+							if [ $dev_prod == 'prod' ] && [ "$nombre_utilisateur" -gt 0 ]
+							then
+								log "`t "Attente du VPN : $temps_attente secondes ..." "Waiting for the VPN: $temps_attente seconds ..."`"
+								k=0
+								while [ "$k" -lt "$temps_attente" ]
+								do
+									((k=k+1))
+									sleep 1
+									if vpn_actif
+									then
+										log "`t "VPN détecté" "VPN detected"` (`vpn_interface`)"
+										break
+									fi
+								done
+							fi
+							if vpn_valide
+							then
+								update_chek
+								update_upload
+								if [ -e $fichier_upgrade ]
+								then
+									temps_min=$((temps_attente_avant_mise_a_jour / 60))
+									user_message_notification kdialog "`t "Des mises à jour ont été trouvées,\ncelles-ci seront installées dans $temps_min min.\nMERCI DE SAUVEGARDER ET FERMER VOS FICHIERS !\nATTENTION : un arrêt du poste est à prévoir !" "Updates have been found,\nthey will be installed in $temps_min min.\nPLEASE SAVE AND CLOSE YOUR FILES!\nWARNING: the computer will shut down!"`" "--msgbox" &
+									display=":$(ls /tmp/.X11-unix/* | sed 's#/tmp/.X11-unix/X##' | head -n 1)"
+									user=$(who | grep '('$display')' | awk '{print $1}' | head -n 1)
+									uid=$(id -u $user)
+									start_time=$(date +%s)
+									run_upgrade=0
+									exit_status=0
+									while [ "$run_upgrade" -eq 0 ]
+									do
+										if [ $exit_status -eq 0 ]
+										then
+											timeout $temps_attente_avant_mise_a_jour sudo -u $user DISPLAY=$display DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus kdialog --title "`t "Mise à jour du poste de travail" "Computer update"`" --yesno "`t "Faire les mises à jour tout de suite ?" "Install the updates right now?"`" 2> /dev/null
+											exit_status=$?
+										fi
+										sleep 1
+										# Délai écoulé ou réponse « oui » / Delay elapsed or "yes" answer
+										if [ $(( $(date +%s) - start_time )) -ge $temps_attente ] || [ $exit_status -eq 0 ]
+										then
+											run_upgrade=1
+										fi
+									done
+									log "`t "Lancement de l'installation" "Starting the installation"`"
+									fonc_upgrade
+									removing $updatefolder/incron/update
+								fi
+							else
+								log "`t "VPN non monté ou hors réseau interne - IP" "VPN not up or outside the internal network - IP"` : `ip -4 -o addr show | awk '{ print $2" "$4 }' | grep -v '^lo ' | tr '\n' ' '`"
+								removing $updatefolder/incron/update
+							fi
+						# Fonctionnement par cron / Cron run
+						else
+							log "`t "Lancement planifié (cron)" "Scheduled run (cron)"`"
+							if [ ! -e $updatefolder/update ]
+							then
+								# Lendemain du 3e report : installation entre 12 h et 14 h
+								# Day after the 3rd postponement: installation between 12:00 and 14:00
+								if [ "`date +%u`" -eq 4 ] && [ -e $apt_cache_tmp_dir/apt-cache.sig ]
+								then
+									log "`t "Installation du midi prévue après 3 reports..." "Midday installation planned after 3 postponements..."`"
+									cron_setup midi_upgrade
+								fi
+								update_chek
+								update_upload
+								if [ -e $fichier_upgrade ]
+								then
+									report="`cat $fichier_report`"
+									case $report in
+										2)
+											user_message_notification kdialog "`t "Mise à jour du poste après 2 reports,\nla mise à jour se fera ce soir après 20h" "Computer update after 2 postponements,\nthe update will be installed tonight after 20:00"`" "--msgbox" &
+											echo "3" > $fichier_report
+											ans=0
+										;;
+										*)
+											display=":$(ls /tmp/.X11-unix/* | sed 's#/tmp/.X11-unix/X##' | head -n 1)"
+											user=$(who | grep '('$display')' | awk '{print $1}' | head -n 1)
+											uid=$(id -u $user)
+											# L'utilisateur peut reporter ; au bout de 3 reports, la mise à jour est imposée
+											# The user can postpone; after 3 postponements, the update is enforced
+											touch $updatefolder/update && sudo -u $user DISPLAY=$display DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus kdialog --title "`t "Mise à jour du poste de travail" "Computer update"`" --yesno "`t "Des mises à jour sont disponibles pour votre ordinateur.\n\nVoulez-vous les faire ce soir ? (Mise à jour programmée pour le soir sans réponse)" "Updates are available for your computer.\n\nDo you want to install them tonight? (Scheduled for tonight when there is no answer)"`"
+											ans=$?
+											if [ $(($report+1)) -eq 3 ]
+											then
+												user_message_notification kdialog "`t "Mise à jour du poste ce soir après 20h suite à 3 annulations" "Computer update tonight after 20:00 after 3 cancellations"`" "--msgbox" &
+												ans=0
+											fi
+										;;
+									esac
+									case $ans in
+										0)
+											display=":$(ls /tmp/.X11-unix/* | sed 's#/tmp/.X11-unix/X##' | head -n 1)"
+											user=$(who | grep '('$display')' | awk '{print $1}' | head -n 1)
+											uid=$(id -u $user)
+											sudo -u $user DISPLAY=$display DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus kdialog --sorry "`t "Mise à jour planifiée pour ce soir, merci de laisser votre poste allumé.\nATTENTION : un arrêt du poste est à prévoir !" "Update scheduled for tonight, please leave your computer on.\nWARNING: the computer will shut down!"`"
+											log "`t "Mise à jour ce soir" "Update tonight"`"
+											echo "0" > $fichier_report
+											info_message
+											jour=$((`date +%u` + 1))
+											cron_setup midi
+										;;
+										*)
+											report="`cat $fichier_report`"
+											removing $updatefolder/update
+											case $report in
+												0|1|2)
+													rep=$((report+1))
+													echo "$rep" > $fichier_report
+													jour="$((rep+1))"
+													cron_setup midi
+													log "`t "Report n° $rep" "Postponement no. $rep"`"
+												;;
+											esac
+											display=":$(ls /tmp/.X11-unix/* | sed 's#/tmp/.X11-unix/X##' | head -n 1)"
+											user=$(who | grep '('$display')' | awk '{print $1}' | head -n 1)
+											uid=$(id -u $user)
+											sudo -u $user DISPLAY=$display DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus kdialog --error "`t "Mise à jour reportée.\n\nATTENTION : après 3 reports la mise à jour se fera ($rep/3)." "Update postponed.\n\nWARNING: after 3 postponements the update will be installed ($rep/3)."`"
+											log "`t "Report de la mise à jour" "Update postponed"`"
+										;;
+									esac
+								fi
+								nb_upgradable_pkg="`nb_paquets_a_jour`"
+								log "`t "Nombre de mises à jour prévues : $nb_upgradable_pkg" "Number of planned updates: $nb_upgradable_pkg"`"
+								jour="`date +%u`"
+								cron_setup
+							else
+								log "`t "Installation du midi prévue" "Midday installation planned"`"
+								cron_setup midi_upgrade
+							fi
+						fi
+					else
+						log "`t "Recherche des mises à jour déjà faite aujourd'hui (last_run : $(cat $fichier_lastrun))" "Update search already done today (last_run: $(cat $fichier_lastrun))"`"
+					fi
+				else
+					log "`t "Pas de recherche aujourd'hui : jour $(date +%u) hors des jours de recherche ($update_day, mode $dev_prod)" "No search today: day $(date +%u) outside the search days ($update_day, mode $dev_prod)"`"
+				fi
+			;;
+			-upgrade|-ug)
+				log "`t "Installation des mises à jour (-upgrade)" "Update installation (-upgrade)"`"
+				report="`cat $fichier_report`"
+				# Installation du midi faite ou annulée : sa ligne est retirée
+				# Midday installation done or cancelled: its line is removed
+				sed -i -E "/$nom_script -upgrade/{/^[0-9]+ (12|13) /d}" $maj_cronfile
+				case $report in
+					1|2)
+						log "`t "Mise à jour reportée : $report/3" "Update postponed: $report/3"`"
+					;;
+					*)
+						if [ -e $apt_cache_tmp_dir/apt-cache.sig ]
+						then
+							log "`t "Installation (reports : $report)" "Installation (postponements: $report)"`"
+							touch $fichier_upgrade
+							fonc_upgrade
+							info_message_fin "+1 day"
+						else
+							log "`t "Pas de mise à jour téléchargée" "No downloaded update"`"
+						fi
+					;;
+				esac
+			;;
+			-m)
+				log "`t "Mise à jour manuelle" "Manual update"`"
+				t "Faire la mise à jour manuellement ? (N/o)" "Run the update manually? (N/y)"; echo
+				read ans
+				case $ans in
+					O|o|Oui|oui|OUI|Y|y|Yes|yes|YES)
+						apt-get update
+						[ -e $apt_cache_tmp_dir ] || creer_cache_apt
+						log "`t "Téléchargement des mises à jour" "Downloading the updates"`"
+						apt --download-only -y -o Dir::Cache::archives="$apt_cache_tmp_dir" dist-upgrade
+						export DEBIAN_FRONTEND=noninteractive
+						log "`t "Suppression des anciens noyaux" "Removing old kernels"`"
+						apt -y purge $(dpkg -l | egrep 'linux-(image|headers)-[0-9]' | cut -d' ' -f3 | grep -v $(uname -r | cut -d- -f1,2) | cut -d- -f-4 | sort -t- -k3,4 | uniq | head -n-2)
+						log "`t "Suppression des paquets inutilisés" "Removing unused packages"`"
+						apt -y autoremove
+						log "`t "Installation des mises à jour" "Installing the updates"`"
+						yes '' | apt -y -o Dir::Cache::archives="$apt_cache_tmp_dir" -o DPkg::options::="--force-confdef" -o DPkg::options::="--force-confold" dist-upgrade
+						nettoyer_libreoffice
+						showtitle "`t "Vérification des paquets partiellement installés" "Checking partially installed packages"`"
+						rm -f /tmp/list.mail
+						lister_paquets_partiels
+						[ -s /tmp/list.mail ] && cat /tmp/list.mail
+						rm -f /tmp/list.mail
+						log "`t "Nettoyage" "Cleaning up"`"
+						rm -rf $apt_cache_tmp_dir/*
+						user_message_notification kdialog "`t "Le système doit être redémarré !" "The system must be restarted!"`" "--msgbox" &
+					;;
+					*)
+						removing $updatefolder/update
+						log "`t "Pas de mise à jour" "No update"`"
+					;;
+				esac
+			;;
+		esac
+	else
+		log "`t "Mises à jour désactivées ($updatefolder/on absent)" "Updates disabled ($updatefolder/on missing)"`"
+	fi
+	if [ $dev_prod == "dev" ]
+	then
+		echo "00/00/00" > $fichier_lastrun
+	else
+		date +%d-%m-%y > $fichier_lastrun
+	fi
+else
+	log "`t "Recherche / installation des mises à jour non effectuée : dépôt indiqué comme non opérationnel" "Update search / installation not done: repository marked as not operational"`"
+fi
+# Écran de connexion à jour, icône remise si elle manque / Login screen up to date, icon put back if missing
+maj_ecran_sddm
+maj_icones
+log "`t "Fin du script de mise à jour - mode $mode_script" "Update script end - mode $mode_script"`"

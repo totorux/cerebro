@@ -1,0 +1,20 @@
+{# Fiche de l'application et attribution aux utilisateurs / application page and user assignment #}
+{% extends 'attribution/fiche.html.twig' %}
+{% block titre_fiche %}{{ 'Application %nom%'|trans({'%nom%': ressource.Nom}) }}{% endblock %}
+{% block titre_carte %}{{ 'Application'|trans }}{% endblock %}
+{% block lien_editer %}{{ path('applications_edit', {'id': ressource.id}) }}{% endblock %}
+{% block lien_liste %}{{ path('applications_index') }}{% endblock %}
+{% block caracteristiques %}
+  <tr><th>{{ 'Nom'|trans }}</th><td>{{ ressource.Nom }}</td></tr>
+  <tr><th>{{ 'Description'|trans }}</th><td>{{ ressource.Descriptions ?: '—' }}</td></tr>
+  <tr><th>{{ 'Script'|trans }}</th>
+    <td>
+      {% if ressource.Scripts and assetExists(asset('app/' ~ ressource.Scripts)) %}
+        <a href="{{ asset('app/' ~ ressource.Scripts) }}">{{ ressource.Scripts }}</a>
+      {% else %}
+        <span class="text-danger small">{{ 'Scripts absents : problème de téléversement !'|trans }}</span>
+      {% endif %}
+    </td>
+  </tr>
+  <tr><th>{{ 'Services'|trans }}</th><td>{{ ressource.IdServices|map(s => s.Nom)|join(', ') ?: '—' }}</td></tr>
+{% endblock %}

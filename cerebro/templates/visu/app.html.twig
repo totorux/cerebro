@@ -1,0 +1,10 @@
+{% if chk == 0 %}
+{% for utilapp in utilapps %}
+{{ login }}%#%{{ utilapp.Nom }}%#%{{ utilapp.Scripts }}
+{% endfor %}
+{% for servapp in servapps %}
+{{ login }}%#%{{ servapp.Nom }}%#%{{ servapp.Scripts }}
+{% endfor %}
+{% else %}
+{{ login }}%#%{{ utilapps }}%#%{{ servapps }}
+{% endif %}

@@ -1,0 +1,7 @@
+{% if chk == 0 %}
+{% for pcutil in pcutils %}
+{{ pc }} {{ pcutil.login }}
+{% endfor %}
+{% else %}
+{{ pc }} {{ pcutils }}
+{% endif %}

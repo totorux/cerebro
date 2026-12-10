@@ -1,0 +1,9 @@
+<div align=center>
+  <form method="post" action="{{ path('app_debs_delete', {'id': deb.id}) }}" onsubmit="return confirm('{{ 'Êtes-vous sûr de vouloir supprimer le paquet : %name% Version %version% - %system% ?'|trans({'%name%': deb.Name, '%version%': deb.Version, '%system%': deb.System.System})|e('js') }}');">
+<input type="hidden" name="_token" value="{{ csrf_token('delete' ~ deb.id) }}">
+<button class="btn btn-danger btn-icon-split">
+  <span class="icon text-white-50">
+      <i class="fas fa-trash-alt"></i>
+  </span>
+</button>
+</form>

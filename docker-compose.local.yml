@@ -1,0 +1,47 @@
+# Cerebro sur un poste de développement, sans Komodo
+# EN: Cerebro on a workstation, without Komodo
+#
+# Complète docker-compose.yml (ne le remplace pas). Le plus simple : ./local.sh (voir README, « Poste local »)
+#   cp env.local.example .env
+#   ./local.sh init     # dossiers, mots de passe, première construction
+#   ./local.sh up       # démarre (construit l'image depuis la copie de travail si elle n'existe pas)
+# Ou directement :
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d [--build]
+#
+# Différences avec le serveur :
+#   - l'image est construite ici, depuis la copie de travail (pas de Build Komodo, rien à pousser) ;
+#   - le code (src, templates, translations, config, migrations, public/css, public/js) est monté depuis
+#     la copie de travail : une modification est visible au rechargement de la page, sans reconstruire ;
+#   - la base MariaDB est dans un volume Docker (cerebro-local-mysql), le reste dans ./local-data ;
+#   - comme sur le serveur, la base n'est joignable que par Cerebro (réseau interne) : console SQL avec ./local.sh db.
+# Reconstruire (./local.sh build) seulement après un changement de composer.json/lock, du Dockerfile ou de rootfs/.
+
+services:
+  cerebrodb-git:
+    volumes:
+      # Volume Docker : plus rapide et sans problème de droits sous Windows / macOS
+      - cerebro-local-mysql:/var/lib/mysql
+
+  cerebro:
+    image: cerebro:local
+    build:
+      context: .
+      args:
+        CEREBRO_VERSION: local
+    # Construite si absente ; reconstruire explicitement : ./local.sh build
+    pull_policy: missing
+    restart: "no"
+    environment:
+      # Le code ci-dessous est monté : l'entrypoint ne le remplace pas par celui de l'image
+      CEREBRO_SOURCE_MOUNT: "1"
+    volumes:
+      - ./cerebro/src:/var/www/cerebro/src
+      - ./cerebro/templates:/var/www/cerebro/templates
+      - ./cerebro/translations:/var/www/cerebro/translations
+      - ./cerebro/config:/var/www/cerebro/config
+      - ./cerebro/migrations:/var/www/cerebro/migrations
+      - ./cerebro/public/css:/var/www/cerebro/public/css
+      - ./cerebro/public/js:/var/www/cerebro/public/js
+
+volumes:
+  cerebro-local-mysql:

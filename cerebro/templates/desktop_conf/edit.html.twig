@@ -1,0 +1,26 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Édition application %name%'|trans({'%name%': desktop_conf.Name}) }}{% endblock %}
+{% block titre_table %}
+{{ 'Édition application : %name%'|trans({'%name%': desktop_conf.Name}) }}
+{% endblock %}
+{% block nouv_table %}
+<table width=100%><tr><td>
+<div align=center>
+<font size="5"><i>{{ 'Script actuel : %script%'|trans({'%script%': desktop_conf.Script}) }}</i></font>
+</div>
+</td>
+<td>
+<div align=right>
+<a href="{{ path('app_desktop_conf_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+</td></tr></table>
+{% endblock %}
+{% block table %}
+    {{ include('desktop_conf/_form.html.twig', {'button_label': 'Mettre à jour'}) }}
+    {{ include('desktop_conf/_delete_form.html.twig') }}
+{% endblock %}

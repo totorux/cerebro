@@ -1,0 +1,11 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Changement du statut'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Changement du statut'|trans }}
+{% endblock %}
+{% block nouv_table %}
+{% endblock %}
+{% block table %}
+    {{ include('serveur_statut/_form.html.twig') }}
+{% endblock %}

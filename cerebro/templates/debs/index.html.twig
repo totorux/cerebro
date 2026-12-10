@@ -1,0 +1,91 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}{{ 'Gestion des Debs'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Gestion des Debs'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('app_debs_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+<a href="{{ path('app_debsmultirem_new') }}" class="btn btn-danger btn-icon-split" title="{{ 'Suppression de plusieurs Debs en une action'|trans }}">
+ <span class="icon text-white-50">
+  <i class="fas fa-trash-alt"></i>
+ </span>
+</a>
+<a href="{{ path('app_debs_clean_preview') }}" class="btn btn-warning btn-icon-split" title="{{ 'Bilan des anciennes versions à supprimer, avant nettoyage'|trans }}"
+   data-wait="{{ 'Analyse des anciennes versions en cours…'|trans }}" data-wait-detail="{{ 'Recherche des debs à nettoyer dans chaque distribution.'|trans }}">
+ <span class="icon text-white-50"><i class="fas fa-broom"></i></span>
+ <span class="text">{{ 'Nettoyage'|trans }}</span>
+</a>
+{% endblock %}
+{% block table %}
+{% for type, messages in app.flashes(['success', 'info', 'warning', 'danger']) %}
+  {% for message in messages %}
+    <div class="alert alert-{{ type }} alert-dismissible">
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-hidden="true"></button>
+      {{ message|nl2br }}
+    </div>
+  {% endfor %}
+{% endfor %}
+{{ 'Pour ajouter plusieurs Debs, les mettre dans le dossier "public/debs/import/" de Cerebro et exécuter le script : debs_import.sh'|trans }}</br></br>
+    <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+                <th>{{ 'System'|trans }}</th>
+                <th>{{ 'Nom'|trans }}</th>
+                <th>{{ 'Fichier'|trans }}</th>
+                <th>{{ 'Version'|trans }}</th>
+                <th>{{ 'Date'|trans }}</th>
+                <th>{{ 'Dépôt'|trans }}</th>
+                <th>{{ 'Actions'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for deb in debs %}
+            <tr>
+                <td>{{ deb.System.System }}</td>
+                <td>{{ deb.Name }}</td>
+                <td>
+                  {% if assetExists( asset('debs/' ~ deb.System.System ~ '/' ~ deb.File) ) %}
+                    <a href="{{ asset('debs/' ~ deb.System.System ~ '/' ~ deb.File) }}">{{deb.File}}</a>
+                  {% else %}
+                    {{ 'Deb absent : problème de téléversement !'|trans }}
+                  {% endif %}
+                </td>
+                <td>{{ deb.Version }}</td>
+                <td>{{ deb.Date ? deb.Date |date('d/m/Y H:i') : '' }}</td>
+                <td>
+                  <div align="center">
+                    {% if deb.repochk %}
+                      <div class="btn btn-success btn-icon-split">
+                        <span class="icon text-white-50">
+                          <i class="fas fa-circle"></i>
+                        </span>
+                      </div>
+                      &nbsp;
+                    {% else  %}
+                      <div class="btn btn-danger btn-icon-split" title="{{ 'Problème d\'import du deb dans le dépôt de test : faire un \'journalctl -f\' pour voir l\'erreur'|trans }}">
+                        <span class="icon text-white-50">
+                          <i class="fas fa-circle"></i>
+                        </span>
+                      </div>
+                      &nbsp;
+                    {% endif  %}
+                  </div>
+                </td>
+                <td>
+                    {{ include('debs/_delete_form.html.twig') }}
+                </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="4">{{ 'Pas de debs ajoutés'|trans }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{{ include('_wait_overlay.html.twig') }}
+{% endblock %}

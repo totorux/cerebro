@@ -1,0 +1,18 @@
+{# Cellule « Attribué à » des listes partages / applications / serveurs TSE.
+   Paramètres : a (nombres de AttributionUtilisateurs::nombres), lien (fiche).
+   EN: "Assigned to" cell of the share / application / TSE server lists. #}
+{% set a = a ?? {'directs': 0, 'groupe': 0, 'total': 0, 'en_attente': false} %}
+<td class="cerebro-gauche" data-order="{{ a.total }}">
+  {% if a.total == 0 %}
+    <a href="{{ lien }}" class="badge text-bg-warning text-decoration-none" title="{{ 'Aucun utilisateur n\'y a accès'|trans }}">
+      <i class="fas fa-exclamation-triangle me-1"></i>{{ 'Aucune attribution'|trans }}
+    </a>
+  {% else %}
+    <a href="{{ lien }}" class="fw-semibold">{{ '%count% utilisateur(s)'|trans({'%count%': a.total}) }}</a>
+    <div class="small">
+      {% if a.directs > 0 %}<span class="badge text-bg-primary me-1">{{ '%count% direct(s)'|trans({'%count%': a.directs}) }}</span>{% endif %}
+      {% if a.groupe > 0 %}<span class="badge text-bg-secondary">{{ '%count% par le service'|trans({'%count%': a.groupe}) }}</span>{% endif %}
+    </div>
+  {% endif %}
+  {% if a.en_attente %}<div class="small text-muted">{{ 'EnAttente : non transmis'|trans }}</div>{% endif %}
+</td>

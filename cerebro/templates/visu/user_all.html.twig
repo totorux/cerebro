@@ -1,0 +1,67 @@
+STARTHASH%#%{{ start_hash }}%#%{{ hash_sum }}
+{% for serveur_statut in serveur_statuts %}
+CEREBROSTATUS%#%{{ serveur_statut.Statuts }}
+{% else %}
+CEREBROSTATUS%#%0
+{% endfor %}
+{% if token_chk == 0 %}
+{% for token in tokens %}
+TOKEN%#%{{ token.u2f }}%#%{{ token.luks }}%#%{{ token.expireAt|date("Y/m/d") }}
+{% endfor %}
+{% endif %}
+{# Mots de passe bruts (pas d'échappement HTML : « & » deviendrait « &amp; ») / Raw passwords (no HTML escaping) -#}
+PWD%#%{{login}}%#%{% if mdpstat == '1' %}1%#%{{nvmdp|raw}}%#%{{acmdp|raw}}{% else  %}0{% endif  %}%#%
+{# AUTOPWD (changement automatique) : à venir, plus envoyé : « grep PWD » sur le poste le prenait avec PWD -#}
+{% if globe_openvpn %}
+{% if vpn_chk == 0 %}
+{% if assetExists( asset('ovpn/'~ login ~'.ovpn') ) %}
+VPN%#%{{login}}%#%{{ vpn_update ? vpn_update|date('d-m-Y_H-i-s') : ''  }}
+{% elseif assetExists( asset('ovpn/'~ login ~'.conf') ) %}
+VPN%#%{{login}}%#%{{ vpn_update ? vpn_update|date('d-m-Y_H-i-s') : ''  }}
+{% endif %}
+{% endif %}
+{% endif %}
+{% if globe_wgpc %}
+{% if assetExists( asset('ovpn/wgpc_'~ login ~'.conf') ) %}
+WGPC%#%{{login}}%#%{{ (wgpc_update|default("1970-01-01 00:00:00"))|date('d-m-Y_H-i-s') }}
+{% endif %}
+{% endif %}
+{% if desk_chk == 0 %}
+{% for utildesktop in utildesktops %}
+DESKCONF%#%{{ login }}%#%{{ utildesktop.Name }}%#%{{ utildesktop.Script }}
+{% endfor %}
+{% for servdesk in servdesks %}
+DESKCONF%#%{{ login }}%#%{{ servdesk.Name }}%#%{{ servdesk.Script }}
+{% endfor %}
+{% endif %}
+{% if apps_chk == 0 %}
+{% for utilapp in utilapps %}
+APPS%#%{{ login }}%#%{{ utilapp.Nom }}%#%{{ utilapp.Scripts }}
+{% endfor %}
+{% for servapp in servapps %}
+APPS%#%{{ login }}%#%{{ servapp.Nom }}%#%{{ servapp.Scripts }}
+{% endfor %}
+{% for code, paquets in paquets_supprimer|default([]) %}
+DEBSREM%#%{{ code }}%#%{{ paquets|join(' ') }}
+{% endfor %}
+{% endif %}
+{% if share_chk == 0 %}
+{% if partperso == 1 and cerebro_smb_perso.serveur %}
+SHARE%#%{{ login }}%#%{{ login }}%#%{{ cerebro_smb_perso.serveur }}%#%cifs user=$USER,cruid=$USER,sec=krb5,rw,nosuid,nodev,file_mode=0640,dir_mode=0740,posixpaths,serverino,acl,noperm,nobrl,iocharset=utf8{{ cerebro_smb_perso.domaine ? ',domain=' ~ cerebro_smb_perso.domaine }}
+{% endif %}
+{% for utilpart in utilparts %}
+{% if utilpart.Serveur.OptionMontage %}
+SHARE%#%{{ login|lower }}%#%{{ utilpart.NomPartage|lower }}%#%{{ utilpart.Serveur.Adresse|lower }}%#%{{ utilpart.Serveur.OptionMontage }}
+{% else %}
+SHARE%#%{{ login|lower }}%#%{{ utilpart.NomPartage|lower }}%#%{{ utilpart.Serveur.Adresse|lower }}%#%{{ utilpart.Arguments }}
+{% endif %}
+{% endfor %}
+{% for servpart in servparts %}
+{% if servpart.Serveur.OptionMontage %}
+SHARE%#%{{ login|lower }}%#%{{ servpart.NomPartage|lower }}%#%{{ servpart.Serveur.Adresse|lower }}%#%{{ servpart.Serveur.OptionMontage }}
+{% else %}
+SHARE%#%{{ login|lower }}%#%{{ servpart.NomPartage|lower }}%#%{{ servpart.Serveur.Adresse|lower }}%#%{{ servpart.Arguments }}
+{% endif %}
+{% endfor %}
+{% endif %}
+ENDHASH%#%{{ end_hash }}

@@ -1,0 +1,45 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Partage : %nompartage% sur %nomserveur%'|trans({'%nompartage%': partage.NomPartage, '%nomserveur%': partage.Serveur.nomserveur}) }}{% endblock %}
+{% block titre_table %}
+{{ 'Partage : %nompartage% sur %nomserveur%'|trans({'%nompartage%': partage.NomPartage, '%nomserveur%': partage.Serveur.nomserveur}) }}
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('partages_edit', {'id': partage.id}) }}" class="btn btn-primary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-edit"></i>
+ </span>
+</a>
+<a href="{{ path('partages_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+      <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <tbody>
+            <tr>
+                <th>{{ 'NomPartage'|trans }}</th>
+                <td>{{ partage.NomPartage }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Serveur'|trans }}</th>
+                <td>{{ partage.Serveur.nomserveur }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Arguments'|trans }}</th>
+                <td>{{ partage.Arguments }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Service'|trans }}</th>
+                <td>{{ partage.IdService.nom }}</td>
+            </tr>
+        </tbody>
+    </table>
+    <div align=right >
+      {{ include('partages/_delete_form.html.twig') }}
+    </div>
+{% endblock %}

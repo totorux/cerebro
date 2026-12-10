@@ -1,0 +1,7 @@
+{% for serveurs_t_s_e in serveurs_t_s_es %}
+{{ serveurs_t_s_e.NomServeur }}%#%{{ serveurs_t_s_e.IPServeur }}
+{% else %}
+    <tr>
+        Pas de donn&eacute;e trouv&eacute;e
+    </tr>
+{% endfor %}

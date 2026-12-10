@@ -1,0 +1,31 @@
+{% extends 'base.html.twig' %}
+
+{% block titre_barre %}<h1 class="m-0">{{ 'ImprimantesPilotes'|trans }}</h1>{% endblock %}
+
+{% block title %}{{ 'ImprimantesPilotes'|trans }}{% endblock %}
+
+{% block body %}
+    <h1 class="d-lg-none">{{ 'ImprimantesPilotes'|trans }}</h1>
+    <table class="table">
+        <tbody>
+            <tr>
+                <th>{{ 'Id'|trans }}</th>
+                <td>{{ imprimantes_pilote.id }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Ppd'|trans }}</th>
+                <td>{{ imprimantes_pilote.Ppd }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Nom'|trans }}</th>
+                <td>{{ imprimantes_pilote.Nom }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <a href="{{ path('imprimantes_pilotes_index') }}">{{ 'back to list'|trans }}</a>
+
+    <a href="{{ path('imprimantes_pilotes_edit', {'id': imprimantes_pilote.id}) }}">{{ 'edit'|trans }}</a>
+
+    {{ include('imprimantes_pilotes/_delete_form.html.twig') }}
+{% endblock %}

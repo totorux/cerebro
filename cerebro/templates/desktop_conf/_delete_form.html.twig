@@ -1,0 +1,12 @@
+<td>
+    <div align=right>
+    <form method="post" action="{{ path('app_desktop_conf_delete', {'id': desktop_conf.id}) }}" onsubmit="return confirm('{{ 'Êtes-vous sûr de vouloir supprimer l\'application %name% ?'|trans({'%name%': desktop_conf.Name})|e('js') }}');">
+    <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ desktop_conf.id) }}">
+    <button class="btn btn-danger btn-icon-split">
+      <span class="icon text-white-50">
+          <i class="fas fa-trash-alt"></i>
+      </span>
+    </button>
+</form>
+</div>
+</td></tr></table>

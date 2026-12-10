@@ -1,0 +1,119 @@
+{#
+  Fiche de l'imprimante : caractéristiques et bacs à gauche, affectation aux postes à droite (listes à double colonne).
+  EN: printer page: details and trays on the left, assignment to computers on the right (dual list).
+#}
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Imprimante %inventorynumber% - %name%'|trans({'%inventorynumber%': printer.InventoryNumber, '%name%': printer.Name}) }}{% endblock %}
+
+{% block titre_barre %}<h1 class="m-0">{{ 'Imprimante %inventorynumber% - %name%'|trans({'%inventorynumber%': printer.InventoryNumber, '%name%': printer.Name}) }}</h1>{% endblock %}
+
+{% block body %}
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card card-outline card-primary shadow-sm">
+      <div class="card-header"><h3 class="card-title">{{ 'Imprimante'|trans }}</h3></div>
+      <div class="card-body p-0">
+        <table class="table mb-0">
+          <tbody>
+            <tr><th>{{ 'N° d\'inventaire'|trans }}</th><td>{{ printer.InventoryNumber }}</td></tr>
+            <tr><th>{{ 'Nom'|trans }}</th><td>{{ printer.Name }}</td></tr>
+            <tr><th>{{ 'Modèle'|trans }}</th>
+              <td>
+                {% if printer.Model %}
+                  {{ '%ref% - OS : %system% - Configurations : %nb%'|trans({'%ref%': printer.Model.Ref, '%system%': printer.Model.Os ? printer.Model.Os.System : '—', '%nb%': printer.Model.NbConfigurations}) }}
+                {% else %}
+                  <span class="text-warning"><i class="fas fa-exclamation-triangle me-1"></i>{{ 'Aucun modèle'|trans }}</span>
+                {% endif %}
+              </td>
+            </tr>
+            <tr><th>{{ 'Adresse IP'|trans }}</th><td>{{ printer.IpAddress }}</td></tr>
+            <tr><th>{{ 'Publié'|trans }}</th><td>{{ include('printer/_publiee.html.twig', {printer: printer}) }}</td></tr>
+            <tr><th>{{ 'Lieu'|trans }}</th><td>{{ printer.Office ? printer.Office.Name : '—' }}</td></tr>
+          </tbody>
+        </table>
+        {% if printer.Model %}
+          <table class="table table-sm mb-0 border-top">
+            <thead><tr><th>{{ 'Bac'|trans }}</th><th>{{ 'PPDs'|trans }}</th></tr></thead>
+            <tbody>
+            {% for conf in printer.Model.imprimantesPilotes %}
+              <tr>
+                <td>{{ conf.Nom }}</td>
+                <td>
+                  {% if assetExists(asset('ppd/' ~ conf.Ppd)) %}
+                    {{ conf.Ppd }}
+                  {% else %}
+                    <span class="text-danger small">{{ 'PPD absent : problème de téléversement !'|trans }}</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="2" class="text-muted">{{ 'Pas de donnée trouvée'|trans }}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        {% endif %}
+      </div>
+      <div class="card-footer d-flex flex-wrap gap-2">
+        <a href="{{ path('app_printer_edit', {'id': printer.id}) }}" class="btn btn-primary btn-sm"><i class="fas fa-edit me-1"></i>{{ 'Éditer'|trans }}</a>
+        <a href="{{ path('app_printer_index') }}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-list-alt me-1"></i>{{ 'Retour à la liste'|trans }}</a>
+      </div>
+    </div>
+
+    <div class="card shadow-sm mt-3">
+      <div class="card-body">
+        <div class="d-flex justify-content-between"><span>{{ 'Postes qui la reçoivent'|trans }}</span><b>{{ affectation.total }}</b></div>
+        <div class="d-flex justify-content-between small text-muted"><span>{{ 'affectés directement'|trans }}</span><span>{{ affectation.directs|length }}</span></div>
+        {% if printer.Office %}
+          <div class="d-flex justify-content-between small text-muted">
+            <span>{{ 'par le lieu %lieu%'|trans({'%lieu%': printer.Office.Name}) }}</span>
+            <span>{{ affectation.lieu_transmet ? affectation.lieu|length : '—' }}</span>
+          </div>
+        {% endif %}
+        {% if affectation.total == 0 %}
+          <div class="mt-2"><span class="badge text-bg-warning"><i class="fas fa-exclamation-triangle me-1"></i>{{ 'Aucune affectation'|trans }}</span></div>
+        {% elseif affectation.lieu|length > affectation.lieu_seul|length %}
+          <div class="small text-muted mt-2">{{ 'Un poste affecté directement et situé dans le lieu n\'est compté qu\'une fois.'|trans }}</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card card-outline card-primary shadow-sm">
+      <div class="card-header"><h3 class="card-title">{{ 'Affectation aux postes'|trans }}</h3></div>
+      <div class="card-body">
+        {{ include('printer/_formcomputer.html.twig') }}
+      </div>
+      <div class="card-footer small">
+        {% if printer.Office and not affectation.lieu_transmet %}
+          <i class="fas fa-info-circle me-1"></i>{{ 'Le lieu %lieu% ne transmet pas ses imprimantes aux postes : seule l\'affectation directe compte.'|trans({'%lieu%': printer.Office.Name}) }}
+        {% elseif affectation.lieu_seul is not empty %}
+          <div class="mb-1"><span class="badge text-bg-secondary me-1">{{ 'Par le lieu %lieu%'|trans({'%lieu%': printer.Office.Name}) }}</span>{{ 'la reçoivent aussi, sans affectation directe :'|trans }}</div>
+          <div class="text-muted">
+            {% for o in affectation.lieu_seul %}<a href="{{ path('ordinateur_show', {'id': o.id}) }}">{{ o.Nom }}</a>{{ not loop.last ? ', ' }}{% endfor %}
+          </div>
+        {% elseif printer.Office %}
+          <i class="fas fa-info-circle me-1"></i>{{ 'Aucun autre poste du lieu %lieu% ne la reçoit.'|trans({'%lieu%': printer.Office.Name}) }}
+        {% else %}
+          <i class="fas fa-info-circle me-1"></i>{{ 'Imprimante sans lieu : seuls les postes affectés directement la reçoivent.'|trans }}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+  {{ parent() }}
+  <script>
+    (function ($) {
+      var liste = $('select.duallistbox');
+      if (!liste.length || !$.fn.bootstrapDualListbox) { return; }
+      liste.bootstrapDualListbox('setNonSelectedListLabel', '{{ 'Disponibles'|trans|e('js') }}');
+      liste.bootstrapDualListbox('setSelectedListLabel', '{{ 'Affectés directement'|trans|e('js') }}');
+      liste.bootstrapDualListbox('refresh', true);
+      $('.bootstrap-duallistbox-container select').css('height', '330px');
+    })(window.jQuery);
+  </script>
+{% endblock %}

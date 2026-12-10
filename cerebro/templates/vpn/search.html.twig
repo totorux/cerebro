@@ -1,0 +1,36 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}{{ 'Recherche VPN'|trans }}{% endblock %}
+
+{% block body %}
+<div class="container mt-4">
+    <h1>{{ 'Résultat de la recherche'|trans }}</h1>
+
+    {% if result is empty %}
+        <div class="alert alert-warning" role="alert">
+            {{ 'Aucun résultat trouvé.'|trans }}
+        </div>
+    {% else %}
+        <table class="table table-striped table-bordered">
+            <thead class="table-dark">
+                <tr>
+                    <th>{{ 'Adresse IP'|trans }}</th>
+                    <th>{{ 'N° interne'|trans }}</th>
+                    <th>{{ 'OS'|trans }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in result %}
+                    <tr>
+                        <td>{{ row.ip_bis }}</td>
+                        <td>{{ row.num_int }}</td>
+                        <td>{{ row.os is not null ? row.os : 'Inconnu'|trans }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <p class="text-muted">{{ '%result% résultat(s) trouvé(s).'|trans({'%result%': result|length}) }}</p>
+    {% endif %}
+</div>
+{% endblock %}

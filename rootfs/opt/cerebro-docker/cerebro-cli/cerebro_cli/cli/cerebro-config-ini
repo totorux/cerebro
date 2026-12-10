@@ -1,0 +1,919 @@
+# Global var
+# V_V_86
+########################
+
+visulogin=
+visupwd=
+cerebrosrv=
+cert=
+office_ip_16_network=
+office_ip_24_network=
+local_other_root=
+local_printer=
+U2F_mapping_file=
+u2f_domain=
+stable_repo=
+testing_repo=
+keyring_mode=
+
+########################
+
+user=$1
+# Nom court : « hostname » peut renvoyer le nom complet (poste.domaine.fr) que Cerebro ne connaît pas
+# EN: short name: hostname may return the FQDN, unknown to Cerebro
+computer_name=`hostname | cut -d. -f1`
+cerebro_cli_folder="/cerebro_cli"
+cerebro_server_url="https://$cerebrosrv"
+exec_date=`date +%d-%m-%y" at "%H-%M`
+sed_local_whitelist_printer="`echo $local_printer | sed 's% %\\\|%g'`"
+logfile="/var/log/cerebro-cli.log"
+debug_var=1 # If 1 show debug
+policy_admin="$cerebro_cli_folder/cli/policy-admin"
+policy_user="$cerebro_cli_folder/cli/policy-user"
+policy_installer="$cerebro_cli_folder/cli/policy-installer"
+policy_folder_tmp="$cerebro_cli_folder/tmp"
+local_sed_other_root="`echo $local_other_root | sed 's% %\\\|%g'`"
+users_list=`ls /home/ | sed "/$local_sed_other_root/d"`
+os_release=`lsb_release -c | awk '{ print $NF }'`
+#upinerface=`ip a | grep " UP " | awk -F ': ' '{ print $2 }'`
+# Active physical interfaces (tun/WireGuard VPN excluded so that the
+# "office network" detection relies on the computer's real address)
+upinerface=`nmcli device status | sed "/bridge\|--\|DEVICE\|tun\|wireguard\|loopback/d" | awk '{ print $1 }'`
+if [ -n "$upinerface" ]
+then
+	ip=`ip -4 -o addr | grep -wE "$(echo $upinerface | sed 's/ /|/g')" | awk '{ print $4 }' | awk -F '/' '{ print $1 }' | head -n 1`
+else
+	ip=""
+fi
+ip16=`echo $ip | awk -F '.' '{ print $1"."$2 }'`
+ip24=`echo $ip | awk -F '.' '{ print $1"."$2"."$3 }'`
+
+if [ ${#user} -eq 0 ]
+then
+	user=$PAM_USER
+fi
+# start_late is only meant for the late run (incron, no argument and no
+# PAM_USER). It must NEVER override an already known user: a stale file
+# used to apply another user's policy.
+if [ ${#user} -eq 0 ] && [ -e $policy_folder_tmp/late/start_late ]
+then
+	user=`cat $policy_folder_tmp/late/start_late`
+fi
+# if [ ${#user} -eq 0 ]
+# then
+# 	select_user
+# fi
+# ?poste= : Cerebro sait si ce poste a une clé (mots de passe chiffrés) / tells Cerebro whether this computer has a key
+url_user_conf="https://$cerebrosrv/visu/user_all/$user?poste=$computer_name"
+url_computer_conf="https://$cerebrosrv/visu/pc_all/$computer_name"
+policy_folder_user_tmp="$cerebro_cli_folder/tmp-user"
+progressfile=$policy_folder_user_tmp/dialogue_progress
+progressdone=$policy_folder_user_tmp/dialogue_progress-done
+users_acces_conf_file=$policy_folder_tmp/acces/USERS
+if [ -e $policy_folder_tmp/man_run ]
+then
+	CEREBRO_MANUAL_RUN=`cat $policy_folder_tmp/man_run`
+	if [ $CEREBRO_MANUAL_RUN -eq 1 ]
+	then
+		sleeping_run_late=1
+	else
+		sleeping_run_late=600
+	fi
+else
+	sleeping_run_late=600
+fi
+# PAM services for which policy-run / acces-management do not run.
+# pam_exec being in the "auth" stack, they also ran on screen unlock,
+# sudo/su with password, polkit...
+# Emptying this list restores the previous behaviour.
+pam_skip_services="sudo su su-l runuser runuser-l polkit-1 kde kscreensaver xscreensaver cron"
+# activate_modules stamp: only run again when packages have changed
+activate_stamp="$cerebro_cli_folder/tmp/activate_modules.stamp"
+# Late run lock, OUTSIDE the folder watched by incron
+late_lock="$cerebro_cli_folder/tmp/late-run.lock"
+
+# Network timeouts: short during login (PAM is blocking), more
+# tolerant on manual run.
+set_net_opts() {
+	if [ "$CEREBRO_MANUAL_RUN" == "1" ]
+	then
+		wget_net_opts="--timeout=30 --connect-timeout=10 --read-timeout=20 --tries=3"
+	else
+		wget_net_opts="--timeout=15 --connect-timeout=5 --read-timeout=10 --tries=2"
+	fi
+}
+set_net_opts
+
+if [ -e /etc/locale.conf ]
+then
+	language=`cat /etc/locale.conf  | grep LANG= | awk -F '=' '{ print $NF }' | sed 's/"//g'`
+else
+	language=`cat /etc/locale.gen | sed '/#/d' | sed '/^$/d'`
+fi
+
+case $language in
+	fr*)
+		translate_server="serveurs"
+		translate_on="sur"
+		translate_desktop="Bureau"
+		translate_user_install_remove_msg="<h3>Installation / suppression de programmes en cours, merci de patienter ...<BR>Ne pas éteindre l'ordinateur !!</h3>"
+		translate_user_install_remove_msg_short_start="Cerebro : début : Installation / suppression de programmes"
+		translate_user_install_remove_msg_short_end="Cerebro : fin : Installation / suppression de programmes"
+		translate_user_install_remove_end_msg="<h3>Installation / suppression de programmes fini.<BR> Redémarrez le poste pour la prise en compte des modifications !!</h3>"
+		translate_user_desktop_end_msg="<h3>Mise à jour de la session fini</h3>"
+	;;
+	*)
+		translate_server="server"
+		translate_on="on"
+		translate_desktop="Desktop"
+		translate_user_install_remove_msg="<h3>Installing / removing apps in progress, please waiting ...<BR>Don't turn off computer !!</h3>"
+		translate_user_install_remove_msg_short_start="Cerebro : starting : Installing / removing apps"
+		translate_user_install_remove_msg_short_end="Cerebro : end : Installing / removing apps"
+		translate_user_install_remove_end_msg="<h3>Installing / removing apps done.<BR>Restart computer to all change take effect !!</h3>"
+		translate_user_desktop_end_msg="<h3>Updating desktop session done.</h3>"
+	;;
+esac
+
+# Global function
+
+removing(){
+	if [ -e $1 ]
+	then
+		log "Removing file $1" $debug_var  $1
+		rm -rf $1
+	fi
+}
+
+showtitle() {
+# Show text in # frame
+	cadre=""
+	nbd=$((${#1}+4))
+	i=0
+	while [ $i -lt $nbd ]
+	do
+		i=$(($i+1))
+		cadre="#$cadre"
+	done
+	echo ""
+	echo $cadre
+	echo "# $1 #"
+	echo "$cadre"
+	echo ""
+}
+
+log() {
+	# Mot de passe masqué par remplacement littéral (avant : sed avec le mot de passe comme motif,
+	# faussé par un caractère spécial / . * ...) / Password masked by literal replacement
+	# Niveau absent (appel « log message ») : journalisé comme un message normal / Missing level: logged normally
+	local msg="$1" niveau="${2:-1}" where="$3"
+	if [ -n "$visupwd" ]
+	then
+		msg="${msg//"$visupwd"/#########}"
+		where="${where//"$visupwd"/#########}"
+	fi
+	if [ "$niveau" -gt 0 ] 2>/dev/null
+	then
+		if [ "$niveau" -eq 1 ]
+		then
+			if [ ${#user} -gt 0 ]
+			then
+				echo "`date +%d-%m-%y" at "%Hh-%Mm-%Ss` - $where : $msg - User: $user `whoami`" >> $logfile
+				echo "`date +%d-%m-%y" at "%Hh-%Mm-%Ss` - $where : $msg - User: $user"
+			else
+				echo "`date +%d-%m-%y" at "%Hh-%Mm-%Ss` - $where : $msg `whoami`" >> $logfile
+				echo "`date +%d-%m-%y" at "%Hh-%Mm-%Ss` - $where : $msg"
+			fi
+		fi
+	else
+		showtitle "LOG $1"
+	fi
+}
+
+# wget vers Cerebro : identifiant, mot de passe et certificat passés par un fichier wgetrc temporaire (600)
+# au lieu de la ligne de commande : absents de la liste des processus (ps) et des journaux.
+# CEREBRO_WGET_CA=<fichier> remplace le certificat de confiance pour un appel (test d'un nouveau fichier).
+# EN: wget towards Cerebro: credentials and CA file passed through a temporary wgetrc (600) instead of the
+#     command line: not visible in the process list (ps) nor in the logs.
+cerebro_wget() {
+	local rc wgetrc ca="${CEREBRO_WGET_CA:-$cert}"
+	wgetrc="`mktemp /tmp/.cerebro-wgetrc.XXXXXX 2>/dev/null`" || return 1
+	chmod 600 "$wgetrc"
+	{
+		echo "user = $visulogin"
+		echo "password = $visupwd"
+		[ -n "$ca" ] && echo "ca_certificate = $ca"
+	} > "$wgetrc"
+	# Ligne exacte de l'appel, rejouable telle quelle sur le poste : identifiant en clair, mot de passe
+	# jamais écrit (--ask-password le demande). EN: exact call, replayable as is; the password is never written.
+	local ligne="wget $wget_net_opts" arg
+	[ -n "$visulogin" ] && ligne="$ligne --user=`printf '%q' "$visulogin"` --ask-password"
+	[ -n "$ca" ] && ligne="$ligne --ca-certificate=`printf '%q' "$ca"`"
+	for arg in "$@"
+	do
+		ligne="$ligne `printf '%q' "$arg"`"
+	done
+	# Sur la sortie d'erreur : la sortie standard est souvent capturée (cerebro_statut="`cerebro_wget -qO- …`")
+	# EN: on stderr: stdout is often captured by the caller
+	log "$ligne" 1 "cerebro_wget" >&2
+	WGETRC="$wgetrc" wget $wget_net_opts "$@"
+	rc=$?
+	rm -f "$wgetrc"
+	if [ $rc -ne 0 ]
+	then
+		local raison
+		case $rc in
+			4) raison="network failure (server unreachable, DNS, timeout)" ;;
+			5) raison="SSL/TLS failure (certificate)" ;;
+			6) raison="authentication failure (/visu login or password)" ;;
+			8) raison="server error response (404: unknown name, 403, 500...)" ;;
+			*) raison="see man wget" ;;
+		esac
+		log "wget exit code $rc: $raison" 1 "cerebro_wget" >&2
+	fi
+	return $rc
+}
+
+# cerebro-keyring : trousseau des dépôts et autorités HTTPS de Cerebro (paquet généré par Cerebro)
+# EN: cerebro-keyring: repositories keyring and Cerebro HTTPS authorities (package generated by Cerebro)
+keyring_file="/usr/share/keyrings/cerebro-archive-keyring.gpg"
+keyring_bundle="/usr/share/cerebro-keyring/cerebro-ca.pem"
+[ -n "$keyring_mode" ] || keyring_mode="auto"
+
+# Version installée de cerebro-keyring (vide : absent) / Installed cerebro-keyring version (empty: missing)
+keyring_version() {
+	if dpkg-query -W -f='${Status}' cerebro-keyring 2>/dev/null | grep -q 'install ok installed'
+	then
+		dpkg-query -W -f='${Version}' cerebro-keyring 2>/dev/null
+	fi
+}
+
+# Dépôt utilisé par le poste (stable ou testing, d'après la dernière ligne de sources.list)
+# EN: repository used by the computer (stable or testing, from the last line of sources.list)
+repo_host() {
+	case "`tail -n 1 /etc/apt/sources.list 2>/dev/null | sed 's/#//g'`" in
+		testing*) echo "$testing_repo" ;;
+		*) echo "$stable_repo" ;;
+	esac
+}
+
+# Le dépôt custom (InRelease) est-il validé par ce(s) trousseau(x) ? Hors ligne : 2
+# EN: is the custom repository (InRelease) validated by this/these keyring(s)? Offline: 2
+custom_inrelease_valid() {
+	local host="$1" tmp keyrings="" k
+	shift
+	tmp="`mktemp /tmp/.cerebro-inrelease.XXXXXX`" || return 2
+	if ! wget $wget_net_opts -q -O "$tmp" "http://$host/ubuntu/local-custom-$os_release/dists/$os_release/InRelease" || [ ! -s "$tmp" ]
+	then
+		rm -f "$tmp"
+		return 2
+	fi
+	for k in "$@"
+	do
+		[ -s "$k" ] && keyrings="$keyrings --keyring $k"
+	done
+	if [ -n "$keyrings" ] && gpgv --status-fd 1 $keyrings "$tmp" 2>/dev/null | grep -q 'VALIDSIG'
+	then
+		rm -f "$tmp"
+		return 0
+	fi
+	rm -f "$tmp"
+	return 1
+}
+
+logctrl() {
+# logctrl NOM_Action Bin_a_chk
+# logctrl Wine /usr/bin/wine
+ if [ -e $2 ]
+ then
+	log "DEBUG: Install : $1 OK" $debug_var $3
+ else
+	log "DEBUG: Error during install : $1 check $2 not foud" 1 $3
+ fi
+}
+
+# Tracking of modules run during a manual run
+# (cerebro_conf-reload-all-force.sh): one file per module in
+# $policy_status_dir holding its exit code, then a summary written to
+# $policy_status_file and shown at the end of the reload.
+policy_status_dir="$policy_folder_tmp/policy-status"
+policy_status_file="$policy_folder_tmp/last_policy_status"
+
+status_reset() {
+	rm -rf "$policy_status_dir" 2>/dev/null
+	mkdir -p "$policy_status_dir"
+	removing "$policy_status_file"
+}
+
+# run_policy <script admin-xxx.sh> <argument>
+# Run a module and, on manual run, record its exit code.
+# A module that is not activated (missing symlink, e.g. wireguard-tools
+# not installed) is skipped instead of counted as failed (code 127).
+run_policy() {
+	local script="$1"
+	local arg="$2"
+	if [ ! -e "$policy_admin/$script" ]
+	then
+		log "$script not activated, skipped" $debug_var "run_policy"
+		return 0
+	fi
+	/bin/bash "$policy_admin/$script" "$arg"
+	local rc=$?
+	if [ "$CEREBRO_MANUAL_RUN" == "1" ] && [ -d "$policy_status_dir" ]
+	then
+		echo "$rc" > "$policy_status_dir/$script"
+	fi
+	return $rc
+}
+
+status_summary() {
+	local ok=0
+	local total=0
+	local fail_list=""
+	local status_file mod_name code
+	for status_file in "$policy_status_dir"/*
+	do
+		[ -e "$status_file" ] || continue
+		total=$((total+1))
+		mod_name=`basename "$status_file"`
+		code=`cat "$status_file"`
+		if [ "$code" == "0" ]
+		then
+			ok=$((ok+1))
+		else
+			fail_list="$fail_list $mod_name(code:$code)"
+		fi
+	done
+	if [ $total -eq 0 ]
+	then
+		echo "WARNING : no module was run" > "$policy_status_file"
+	elif [ -n "$fail_list" ]
+	then
+		echo "FAILED : $ok/$total modules OK -$fail_list" > "$policy_status_file"
+	else
+		echo "OK : $ok/$total modules" > "$policy_status_file"
+	fi
+	log "`cat $policy_status_file`" 1 "status_summary"
+}
+
+# Full run (computer then user), with the right arguments.
+# The old version looped over all of $policy_admin with an empty argument
+# (called without parameter from policy-run.sh) and an invalid sed
+# ('/admin-acces//d') that emptied the list: it actually ran nothing.
+# policy-run.sh no longer uses it (it forces user_change/pc_change
+# instead), kept for compatibility.
+policy_exec_all() {
+	log "Running all policy - policy_exec_all" 1  $1
+	policy_exec_all_computer
+	policy_exec_all_user
+}
+
+policy_exec_all_user () {
+	log "Running all policy for users - policy_exec_all_user" 1  $1
+	# password d'abord : changement de mot de passe manuel avant les autres modules
+	# EN: password first: manual password change before the other modules
+	for policy in password apps home openvpn wireguard share
+	do
+		log "$policy" $debug_var $1
+		echo "/bin/bash $policy_admin/admin-$policy.sh $user"
+		run_policy "admin-$policy.sh" "$user"
+	done
+}
+
+policy_exec_all_computer() {
+	log "Running all policy for computer - policy_exec_all_computer" 1  $1
+	# keyring avant repository : la ligne custom des dépôts dépend de cerebro-keyring
+	# EN: keyring before repository: the custom repository line depends on cerebro-keyring
+	for policy in certificate print keyring repository
+	do
+		log "$policy" $debug_var $1
+		run_policy "admin-$policy.sh" "$computer_name"
+	done
+}
+
+policy_exec_min_user() {
+	log "Running late policy - policy_exec_min_user" 1  $1
+	if [ `ls $policy_admin | wc | awk '{ print $1 }'` -gt 0 ]
+	then
+		for policy_a in admin-apps.sh admin-share.sh admin-home.sh
+		do
+			if [ -e $policy_admin/$policy_a ]
+			then
+				log "/bin/bash $policy_admin/$policy_a $1-`whoami`-" $debug_var $1
+				/bin/bash $policy_admin/$policy_a $1 &
+			else
+				log "$policy_admin/$policy_a n existe pas"
+			fi
+		done
+		k=0
+		while [ $k -lt 7 ]
+		do
+			((k=k+1))
+			log "Policy run late: waiting before user_app_manage  $k / 7" $debug_var $1
+			sleep 1
+		done
+		log "su - $1 -c sudo $cerebro_cli_folder/bin/user_app_manage  $1" $debug_var $1
+ 		su - $1 -c "sudo $cerebro_cli_folder/bin/user_app_manage  $1"
+		if [ -e /etc/security/u2f ]
+		then
+			/etc/security/u2f $1
+		fi
+	fi
+}
+
+waiting() {
+	i=1
+	while [ $i -le $1 ]
+	do
+		echo "$i/$1"
+		((i++))
+		sleep 1
+	done
+}
+
+chk_cerebro() {
+	if [ `ip a | grep " UP " | awk -F ': ' '{ print $2 }' | wc -l` -eq 0 ]
+	then
+		log "No network connexion" 1 $1
+		server_join="0"
+		removing $cerebro_cli_folder/tmp/cerebro_statut
+	else
+		log "Network connexion ok" 1 $1
+		if contains "$local_other_root" "$user"
+		then
+			log "Cerebro not run for local administator" $debug_var $policy_name
+			exit 0
+		else
+			# Statut en cache illisible (un seul chiffre attendu) : supprimé et revérifié
+			# EN: unreadable cached status (a single digit expected): removed and checked again
+			if [ -e $cerebro_cli_folder/tmp/cerebro_statut ] && ! [[ "`cat $cerebro_cli_folder/tmp/cerebro_statut`" =~ ^[0-9]$ ]]
+			then
+				rm -f $cerebro_cli_folder/tmp/cerebro_statut
+			fi
+			if [ ! -e $cerebro_cli_folder/tmp/cerebro_statut ]
+			then
+				log "Unknow cerebro status, checking ..." 1 $1
+				if [ `fping -t 500 $cerebrosrv | awk '{ print $NF }'` == "alive" ]
+				then
+					cerebro_statut="`cerebro_wget -qO- $cerebro_server_url/visu/visu_srv_statut`"
+					srv_status="$?"
+					if [ $srv_status -eq 0 ] && [ ${#cerebro_statut} -gt 0 ]
+					then
+						server_join="$cerebro_statut"
+						echo "$cerebro_statut" > $cerebro_cli_folder/tmp/cerebro_statut
+						if [ $cerebro_statut -eq 3 ]
+						then
+							log "Cerebro is updating" 1 $1
+							if [ -e $cerebro_cli_folder/tmp/cerebro_statut ]
+							then
+								rm $cerebro_cli_folder/tmp/cerebro_statut
+							fi
+							server_join="0"
+						else
+							log "Cerebro OK" 1 $1
+							echo "$cerebro_statut" > $cerebro_cli_folder/tmp/cerebro_statut
+							server_join="1"
+						fi
+					else
+						log "Cerebro unreachable" 1 $1
+						server_join="0"
+						if [ -e $cerebro_cli_folder/tmp/cerebro_statut ]
+						then
+							rm $cerebro_cli_folder/tmp/cerebro_statut
+						fi
+					fi
+				else
+					log "Cerebro unreachable by fping" 1 $1
+				fi
+			fi
+			if [ -e $cerebro_cli_folder/tmp/cerebro_statut ]
+			then
+				server_join=`cat $cerebro_cli_folder/tmp/cerebro_statut`
+				log "Cerebro OK -$server_join- know status" 1 $1
+			else
+				server_join="0"
+				log "Cerebro unreachable -$server_join-" $debug_var $1
+			fi
+		fi
+	fi
+}
+
+contains() {
+    [[ " $1 " =~ " $2 " ]] && return 0  || return 1
+}
+
+# A configuration file is usable only if it exists and is not empty.
+# Missing data from the server must never be read as "access removed".
+conf_ready() {
+	[ -s "$1" ]
+}
+
+# User access list (acces/USERS) available. It is only (re)written from a
+# valid server configuration, so a missing file means "unknown", not "no
+# access": modules must not remove anything in that case.
+access_list_ready() {
+	[ -s "$users_acces_conf_file" ]
+}
+
+# Fresh reachability check of the Cerebro server (bypasses the
+# cerebro_statut cache). Sets $server_join.
+server_reachable_now() {
+	rm -f $cerebro_cli_folder/tmp/cerebro_statut
+	chk_cerebro "$1"
+	[ "$server_join" == "1" ]
+}
+
+# Active VPN tunnel: OpenVPN (tun*) or WireGuard (wg*).
+# Replaces the old "ip a | grep UP | grep tun | ... -eq 1" tests that
+# ignored WireGuard (and failed with two tun interfaces).
+vpn_up() {
+	ip -o link show up 2>/dev/null | awk -F': ' '{ print $2 }' | sed 's/@.*//' | grep -qE '^(tun[0-9]+|wg[0-9]+)$'
+}
+
+# True when called by PAM for a service that is not a login (screen
+# unlock, sudo, su, polkit...): see pam_skip_services.
+pam_service_skipped() {
+	[ -n "$PAM_SERVICE" ] || return 1
+	contains "$pam_skip_services" "$PAM_SERVICE"
+}
+
+# On login: remove a start_late left for ANOTHER user (previous session,
+# previous package version...). The current user's one is kept (late
+# run still pending).
+late_cleanup_stale() {
+	local late_file="$policy_folder_tmp/late/start_late"
+	if [ -e "$late_file" ] && [ "`cat $late_file 2>/dev/null`" != "$user" ]
+	then
+		log "Stale start_late (`cat $late_file 2>/dev/null`) removed for $user" 1 late_cleanup_stale
+		rm -f "$late_file"
+	fi
+}
+
+checking_file() {
+	starthash=`cat $1 | grep STARTHASH | awk -F '%#%' '{ print $2 }'`
+	sum_num=`cat $1 | grep STARTHASH | awk -F '%#%' '{ print $3 }'`
+	endhash=`cat $1 | grep ENDHASH | awk -F '%#%' '{ print $2 }'`
+
+	if [ ${#starthash} -gt 0 ] && [ ${#sum_num} -gt 0 ] && [ ${#endhash} -gt 0 ]
+	then
+		sumhash=$(($starthash+$sum_num))
+		if [ $endhash -eq $sumhash ]
+		then
+			return 0
+		else
+			echo "File not correclty donwloaded - sum not correct"
+			return 1
+		fi
+	else
+		echo "File not correclty donwloaded"
+		return 1
+	fi
+}
+
+extract_conf(){
+	conf=$1
+	inputfile=$2
+	outputfile=$3
+	if [ `grep $conf $inputfile | wc -l` -gt 0 ]
+	then
+		log "Extract - grep $conf $inputfile >> $outputfile" $debug_var  $1
+		grep $conf $inputfile | sort | uniq >> $outputfile
+		cat $outputfile | sort | uniq > $cerebro_cli_folder/tmp/sort.tmp
+		mv /$cerebro_cli_folder/tmp/sort.tmp $outputfile
+		# Section PWD : mots de passe, jamais recopiés dans le journal / PWD section: passwords, never copied to the log
+		if [ "$conf" != "PWD" ]
+		then
+			cat $outputfile >> $logfile
+		fi
+	fi
+}
+
+cutter_user(){
+	user_file=$1
+	if ! conf_ready "$user_file"
+	then
+		log "cutter_user: $user_file missing or empty, nothing done" 1 $policy_name
+		return 1
+	fi
+	showtitle "cutter_user $user_file"
+	log "cutter_user:$user_file" $debug_var $policy_name
+	extract_conf TOKEN $user_file "$policy_folder_tmp/token/token-$user-tmp.cfg"
+	extract_conf PWD $user_file "$policy_folder_tmp/password/password-$user-tmp.cfg"
+	extract_conf VPN $user_file "$policy_folder_tmp/openvpn/openvpn-$user-tmp.cfg"
+	extract_conf WGPC $user_file "$policy_folder_tmp/wireguard/wireguard-$user-tmp.cfg"
+	extract_conf DESKCONF $user_file "$policy_folder_tmp/home/home-$user-tmp.cfg"
+	extract_conf APPS $user_file "$policy_folder_tmp/apps/apps-$user-tmp.cfg"
+	extract_conf SHARE $user_file "$policy_folder_tmp/share/share-$user-tmp.cfg"
+}
+
+cutter_computer(){
+	computer_file=$1
+	if ! conf_ready "$computer_file"
+	then
+		log "cutter_computer: $computer_file missing or empty, nothing done" 1 $policy_name
+		return 1
+	fi
+	showtitle "cutter_computer $computer_file"
+	log "cutter_computer:$computer_file" $debug_var $policy_name
+	extract_conf USERS $computer_file "$policy_folder_tmp/acces/acces-$computer_name-tmp.cfg"
+	extract_conf SSHKEY $computer_file "$policy_folder_tmp/acces/acces-$computer_name-tmp.cfg"
+	extract_conf LOKED $computer_file "$policy_folder_tmp/acces/acces-$computer_name-tmp.cfg"
+	extract_conf CERT $computer_file "$policy_folder_tmp/certificate/certificate-$computer_name-tmp.cfg"
+	extract_conf OTHERSITEIP $computer_file "$policy_folder_tmp/repository/repository-$computer_name-tmp.cfg"
+	extract_conf PRINTER $computer_file "$policy_folder_tmp/print/print-$computer_name-tmp.cfg"
+}
+
+file_compare(){
+	showtitle "file_compare $1 $2"
+	cat $1 | sed '/STARTHASH\|ENDHASH/d' > $policy_folder_tmp/sha-tmp.cfg
+	cat $2| sed '/STARTHASH\|ENDHASH/d' > $policy_folder_tmp/sha.cfg
+	sha_in=`sha256sum $policy_folder_tmp/sha-tmp.cfg | awk '{ print $1 }'`
+	sha_sys=`sha256sum $policy_folder_tmp/sha.cfg | awk '{ print $1 }'`
+	rm $policy_folder_tmp/sha*.cfg
+	# showtitle "$sha_in++$sha_sys"
+	if [ $sha_in != $sha_sys ]
+	then
+		return 0
+	else
+		return 1
+	fi
+}
+
+# Try to activate each module
+activate_modules(){
+	# Each install-*.sh reloads cerebro-config: no need to run them all on
+	# every login. Only done when the dpkg database has changed since the
+	# last pass (package installed/removed), or on manual run.
+	if [ "$CEREBRO_MANUAL_RUN" != "1" ] && [ -e "$activate_stamp" ] && [ ! /var/lib/dpkg/status -nt "$activate_stamp" ]
+	then
+		return 0
+	fi
+	for policy in `ls $policy_installer`
+	do
+		if [ -d "$policy_installer/$policy" ]
+		then
+			for file in `ls $policy_installer/$policy | sed '/install\|remove/d' | grep admin`
+			do
+				if [ ! -e $policy_admin/$file ]
+				then
+					version=`cat $policy_installer/$policy/install* 2>/dev/null | grep version_policy | awk -F '=' '{ print $2}'`
+					log "$policy - $file - Version: $version" $debug_var "activate_modules"
+					/bin/bash $policy_installer/$policy/install*
+				fi
+			done
+		fi
+	done
+	touch "$activate_stamp"
+}
+
+sub_policy_config_update(){
+	sub_conf_tmp=$1
+	sub_conf=$2
+	update=0
+	if [ ! -e $sub_conf_tmp ]
+	then
+		cp $sub_conf_tmp $sub_conf
+		return 0
+	else
+		if file_compare "$sub_conf_tmp" "$sub_conf"
+		then
+			cp $sub_conf_tmp $sub_conf
+			return 0
+		else
+			rm $sub_conf_tmp
+			return 1
+		fi
+	fi
+}
+
+download_file(){
+		dest_file="$1"
+		url_file="$2"
+		chk_nb=0
+		ret=0
+		log "Trying to download file $dest_file from" $debug_var "$url_file"
+		while [ ! -e "$dest_file" ] && [ $chk_nb -lt 3 ]
+		do
+			((chk_nb++))
+			cerebro_wget -O "$dest_file" "$url_file"
+			ret="$?"
+		done
+		# Donwload check
+		if [ $ret -eq 8 ]
+		then
+			log "Downloaded file $dest_file not donwloaded - 404" $debug_var "$url_file"
+		fi
+		# Empty file check
+		if [ `wc -c < "$dest_file"` -eq 0 ]
+		then
+			log "Downloaded file $dest_file not donwloaded correctly" $debug_var "$url_file"
+			rm $dest_file
+		else
+			log "Downloaded file $dest_file OK" $debug_var "$url_file"
+		fi
+}
+
+download_conf(){
+	showtitle "download_conf"
+	pc_change=0
+	user_change=0
+	if [ $server_join -eq 1 ]
+	then
+		# The local .cfg files are never removed before a valid download: if
+		# the server does not answer, the current configuration must stay.
+		# The first-run full pass is forced by policy-run.sh instead.
+		if [ ! -e $policy_folder_user_tmp/conf_downloaded ]
+		then
+			showtitle "Computeur config"
+			cerebro_wget -O $policy_folder_tmp/$computer_name-tmp.cfg $url_computer_conf
+			if [ $? -eq 0 ]
+			then
+				sed -e 's/^ *//' -e 's/ *$//' -e '/^$/d' -i $policy_folder_tmp/$computer_name-tmp.cfg
+				log "Cheking downloaded file $computer_name" $debug_var $policy_name
+				if checking_file "$policy_folder_tmp/$computer_name-tmp.cfg"
+				then
+					if [ ! -e $policy_folder_tmp/$computer_name.cfg ]
+					then
+						log "Setup Config_$computer_name" $debug_var $policy_name
+						mv $policy_folder_tmp/$computer_name-tmp.cfg $policy_folder_tmp/$computer_name.cfg
+						pc_change=1
+					else
+						if file_compare "$policy_folder_tmp/$computer_name-tmp.cfg" "$policy_folder_tmp/$computer_name.cfg"
+						then
+							log "Update Config_$computer_name" $debug_var $policy_name
+							mv $policy_folder_tmp/$computer_name-tmp.cfg $policy_folder_tmp/$computer_name.cfg
+							pc_change=1
+						else
+							log "No chanage Config_$computer_name" $debug_var $policy_name
+							rm $policy_folder_tmp/$computer_name-tmp.cfg
+							pc_change=0
+						fi
+					fi
+				else
+					log "ERROR invalid configuration file for : $computer_name, current configuration kept" 1 $policy_name
+					rm -f $policy_folder_tmp/$computer_name-tmp.cfg
+					pc_change=0
+				fi
+			else
+				# wget -O leaves an empty file on failure: it must not be read
+				# later as a configuration without any policy (e.g. admin-token)
+				log "ERROR when downloading configuration file for : $computer_name, current configuration kept" 1 $policy_name
+				rm -f $policy_folder_tmp/$computer_name-tmp.cfg
+				pc_change=0
+			fi
+			showtitle "User config"
+			if [ ${#user} -eq 0 ]
+			then
+				# Passage sans utilisateur (contrôle d'accès avant la connexion) : seule la configuration du poste sert
+				# EN: run without a user (access check before login): only the computer configuration is used
+				log "No user: user configuration not downloaded" $debug_var $policy_name
+				user_change=0
+			elif cerebro_wget -O $policy_folder_tmp/$user-tmp.cfg $url_user_conf
+			then
+				log "Cheking downloaded file $user" $debug_var $policy_name
+				if checking_file "$policy_folder_tmp/$user-tmp.cfg"
+				then
+					if [ ! -e $policy_folder_tmp/$user.cfg ]
+					then
+						log "Setup Config_$user" $debug_var $policy_name
+						mv $policy_folder_tmp/$user-tmp.cfg $policy_folder_tmp/$user.cfg
+						user_change=1
+					else
+						if file_compare "$policy_folder_tmp/$user-tmp.cfg" "$policy_folder_tmp/$user.cfg"
+						then
+							log "Update Config_$user" $debug_var $policy_name
+							mv $policy_folder_tmp/$user-tmp.cfg $policy_folder_tmp/$user.cfg
+							user_change=1
+						else
+							log "No change Config_$user" $debug_var $policy_name
+							rm $policy_folder_tmp/$user-tmp.cfg
+							user_change=0
+						fi
+					fi
+				else
+					log "ERROR invalid configuration file for : $user, current configuration kept" 1 $policy_name
+					rm -f $policy_folder_tmp/$user-tmp.cfg
+					user_change=0
+				fi
+			else
+				# wget -O leaves an empty file on failure: it must not be read
+				# later as a configuration without any policy (e.g. admin-token)
+				log "ERROR when downloading configuration file for : $user, current configuration kept" 1 $policy_name
+				rm -f $policy_folder_tmp/$user-tmp.cfg
+				user_change=0
+			fi
+		else
+			rm $policy_folder_user_tmp/conf_downloaded
+		fi
+	fi
+}
+
+manual_run_stat(){
+	if [ -e $policy_folder_tmp/man_run ]
+	then
+		CEREBRO_MANUAL_RUN=`cat $policy_folder_tmp/man_run`
+		showtitle "MANUAL RUN : $CEREBRO_MANUAL_RUN"
+	else
+		CEREBRO_MANUAL_RUN=0
+		showtitle "MANUAL RUN : $CEREBRO_MANUAL_RUN"
+	fi
+}
+
+select_user(){
+	showtitle "Manual Running"
+	i=0
+	for userl in $users_list
+	do
+		((i=i+1))
+		echo "$i - $userl"
+	done
+	if [ $i -eq 1 ]
+	then
+		user=$userl
+		CEREBRO_MANUAL_RUN=1
+		echo "$CEREBRO_MANUAL_RUN" > $policy_folder_tmp/man_run
+	else
+		j=0
+		while [ ${#user} -eq 0 ] && [ $j -lt 3 ]
+		do
+			((j=j+1))
+			echo "Please enter user's number in upper list and press enter : (try $j/3)"
+			read ans
+			i=0
+			for userl in $users_list
+			do
+				((i=i+1))
+				if [ $i -eq $ans ]
+				then
+					user=$userl
+					CEREBRO_MANUAL_RUN=1
+					echo "$CEREBRO_MANUAL_RUN" > $policy_folder_tmp/man_run
+				fi
+			done
+		done
+		if [ ${#user} -eq 0 ]
+		then
+			echo "Execution abord ..."
+			exit 0
+		fi
+	fi
+}
+
+declare -a to_add
+declare -a to_remove
+
+policy_configuration_diff() {
+    local_file="$1"
+    update_file="$2"
+
+	sed -e 's/^ *//' -e 's/ *$//' -e '/^$/d' -i $local_file
+	sed -e 's/^ *//' -e 's/ *$//' -e '/^$/d' -i $update_file
+
+    # Checking file exist
+    if [ ! -f "$local_file" ] || [ ! -f "$update_file" ]; then
+        log "ERROR file $local_file or $update_file not exist" $debug_var policy_configuration_diff
+        return 1
+    fi
+
+    declare -a loc_add
+    declare -a loc_remove
+
+    # Compare files difference and stor them in array
+    while IFS= read -r ligne; do
+        grep -qF "$ligne" "$update_file"
+        if [ $? -ne 0 ]; then
+            loc_remove+=("$ligne")
+        fi
+    done < "$local_file"
+
+    while IFS= read -r ligne; do
+        grep -qF "$ligne" "$local_file"
+        if [ $? -ne 0 ]; then
+            loc_add+=("$ligne")
+        fi
+    done < "$update_file"
+
+    to_add=("${loc_add[@]}")
+    to_remove=("${loc_remove[@]}")
+}
+
+# policy_configuration_diff(){
+#     # Create 2 array called : to_remove and to_add if local_file is the actual file and update_file is the new configuration file
+#     local_file=$1
+#     update_file=$2
+#     to_add=()
+#     to_remove=()
+#     while IFS= read  -r line
+#     do
+#         to_add+=("$line")
+#     done < <(awk 'FNR==NR{a[$0];next}!($0 in a)' $local_file $update_file | sed -e "1d")
+#     while IFS= read  -r line
+#     do
+#         to_remove+=("$line")
+#     done < <(awk 'FNR==NR{a[$0];next}!($0 in a)' $update_file $local_file | sed -e "1d")
+# }
+
+# Global check
+
+log "cerebro-config - `date +%d-%m-%y" at "%H-%M`-Var :$user-${#user}-PAM :$PAM_USER-manrun:$CEREBRO_MANUAL_RUN-Who:`whoami`-" $debug_var cerebro-config
+
+chk_cerebro cerebro-config

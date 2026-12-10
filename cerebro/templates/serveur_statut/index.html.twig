@@ -1,0 +1,153 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'statut du serveur'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Statut du serveur Cerebro'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('serveur_statut')}}" class="btn btn-info btn-icon-split">
+<span class="icon text-white-50">
+<i class="fas fa-check"></i>
+</span>
+</a>
+{% endblock %}
+{% block table %}
+  {% if globe_statut == 0 %}
+<div align=center>
+<a href="{{ path('serveur_statut_edit', {'id': 1}) }}" class="btn btn-danger btn-icon-split">
+<span class="icon text-white-50">
+<i class="fas"></i>
+</span>
+<span class="text">{{ 'Serveur hors ligne'|trans }}</span>
+</a>
+</div>
+  {% elseif globe_statut == 1 %}
+<div align=center>
+<a href="{{ path('serveur_statut_edit', {'id': 1}) }}" class="btn btn-success btn-icon-split">
+<span class="icon text-white-50">
+<i class="fas"></i>
+</span>
+<span class="text">{{ 'Serveur en production'|trans }}</span>
+</a>
+</div>
+  {% elseif globe_statut == 4 %}
+<div align=center>
+<a href="{{ path('serveur_statut_new') }}" class="btn btn-secondary btn-icon-split">
+<span class="icon text-white-50">
+<i class="fas"></i>
+</span>
+<span class="text">{{ 'Activation'|trans }}</span>
+</a>
+</div>
+  {% else %}
+<div align=center>
+<a href="{{ path('serveur_statut_edit', {'id': 1}) }}" class="btn btn-warning btn-icon-split">
+<span class="icon text-white-50">
+<i class="fas"></i>
+</span>
+<span class="text">{{ 'Serveur en mise à jour'|trans }}</span>
+</a>
+</div>
+  {% endif %}
+
+  <style>
+      .status-chips {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: center;
+          gap: 14px;
+          margin: 20px 0 0;
+      }
+      .status-chip {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 10px 16px;
+          border-radius: 999px;
+          font-weight: 600;
+          font-size: 14px;
+          background: #f8f9fa;
+          border: 1px solid #e5e7eb;
+      }
+      .status-chip i {
+          font-size: 16px;
+      }
+      .status-chip .status-chip-label {
+          color: #374151;
+      }
+      .status-chip .status-chip-badge {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          min-width: 34px;
+          padding: 2px 10px;
+          border-radius: 999px;
+          font-size: 12px;
+          font-weight: 700;
+          letter-spacing: .03em;
+          color: #fff;
+      }
+      .status-chip.status-ok {
+          background: #eafaf0;
+          border-color: #c8ecd6;
+      }
+      .status-chip.status-ok i {
+          color: #28a745;
+      }
+      .status-chip.status-ok .status-chip-badge {
+          background: #28a745;
+      }
+      .status-chip.status-ko {
+          background: #fdecec;
+          border-color: #f5c6c6;
+      }
+      .status-chip.status-ko i {
+          color: #dc3545;
+      }
+      .status-chip.status-ko .status-chip-badge {
+          background: #dc3545;
+      }
+  </style>
+
+  <div class="status-chips">
+      <div class="status-chip {{ globe_openvpn ? 'status-ok' : 'status-ko' }}">
+          <i class="fas fa-network-wired"></i>
+          <span class="status-chip-label">{{ 'OpenVPN'|trans }}</span>
+          <span class="status-chip-badge">{{ globe_openvpn ? 'OK' : 'KO' }}</span>
+      </div>
+      <div class="status-chip {{ globe_proxy ? 'status-ok' : 'status-ko' }}">
+          <i class="fas fa-random"></i>
+          <span class="status-chip-label">{{ 'Proxy'|trans }}</span>
+          <span class="status-chip-badge">{{ globe_proxy ? 'OK' : 'KO' }}</span>
+      </div>
+      <div class="status-chip {{ globe_wggsm ? 'status-ok' : 'status-ko' }}">
+          <i class="fas fa-sim-card"></i>
+          <span class="status-chip-label">{{ 'WireGuard GSM'|trans }}</span>
+          <span class="status-chip-badge">{{ globe_wggsm ? 'OK' : 'KO' }}</span>
+      </div>
+      <div class="status-chip {{ globe_wgpc ? 'status-ok' : 'status-ko' }}">
+          <i class="fas fa-desktop"></i>
+          <span class="status-chip-label">{{ 'WireGuard PC'|trans }}</span>
+          <span class="status-chip-badge">{{ globe_wgpc ? 'OK' : 'KO' }}</span>
+      </div>
+  </div>
+
+  <h6 class="text-center text-muted text-uppercase fw-bold mt-4 mb-0" style="font-size:13px;letter-spacing:.03em">
+      {{ 'Menus affichés'|trans }}
+      {% if globe_statut != 4 %}
+      <a href="{{ path('serveur_statut_edit', {'id': 1}) }}" class="ms-1" title="{{ 'Modifier les menus affichés'|trans }}"><i class="fas fa-pen"></i></a>
+      {% endif %}
+  </h6>
+  <div class="status-chips mt-2">
+      {% set menus_masques = menus_masques() %}
+      {% for cle, menu in constant('App\\Entity\\ServeurStatut::MENUS') %}
+          {% set visible = cle not in menus_masques %}
+          <div class="status-chip {{ visible ? 'status-ok' : 'status-ko' }}">
+              <i class="fas {{ menu[1] }}"></i>
+              <span class="status-chip-label">{{ menu[0]|trans }}</span>
+              <span class="status-chip-badge">{{ (visible ? 'Affiché' : 'Masqué')|trans }}</span>
+          </div>
+      {% endfor %}
+  </div>
+
+{% endblock %}

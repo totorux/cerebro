@@ -1,0 +1,19 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Édition partage %nompartage% sur %nomserveur%'|trans({'%nompartage%': partage.NomPartage, '%nomserveur%': partage.Serveur.nomserveur}) }}{% endblock %}
+{% block titre_table %}
+{{ 'Édition partage : %nompartage% sur %nomserveur%'|trans({'%nompartage%': partage.NomPartage, '%nomserveur%': partage.Serveur.nomserveur}) }}
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('partages_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+    {{ include('partages/_form.html.twig', {'button_label': 'Mettre à jour'}) }}
+    {{ include('partages/_delete_form.html.twig') }}
+{% endblock %}

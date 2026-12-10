@@ -1,0 +1,49 @@
+{% extends 'datatable_show.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Application : %nom%'|trans({'%nom%': application.Nom}) }}{% endblock %}
+{% block titre_table %}
+{{ 'Application : %nom%'|trans({'%nom%': application.Nom}) }}
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('applications_edit', {'id': application.id}) }}" class="btn btn-primary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-edit"></i>
+ </span>
+</a>
+<a href="{{ path('applications_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+    <table class="table">
+        <tbody>
+            <tr>
+                <th>{{ 'Nom'|trans }}</th>
+                <td>{{ application.Nom }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Descriptions'|trans }}</th>
+                <td>{{ application.Descriptions }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Scripts'|trans }}</th>
+                <td>{{ application.Scripts }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Services'|trans }}</th>
+                <td>
+                  {% for service in application.IdServices %}
+                    {{ service.nom }}
+                  {% endfor %}
+                </td>
+            </tr>
+        </tbody>
+    </table>
+    <div align=right >
+      {{ include('applications/_delete_form.html.twig') }}
+    </div>
+{% endblock %}

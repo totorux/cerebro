@@ -1,0 +1,341 @@
+{% extends 'base.html.twig' %}
+
+{% block titre_barre %}
+<h1 class="m-0">{{ 'Bienvenue sur Cerebro'|trans }}</h1>
+<span class="text-body-secondary ms-2 text-truncate">{{ 'Gestion de la configuration des postes Linux'|trans }}</span>
+{% endblock %}
+
+{% block body %}
+{% set jours_semaine = {1: 'lun.', 2: 'mar.', 3: 'mer.', 4: 'jeu.', 5: 'ven.', 6: 'sam.', 7: 'dim.'} %}
+<style>
+  .accueil .card { margin-bottom: .75rem; }
+  .accueil .card-header { padding: .5rem .85rem; }
+  .accueil .card-title { font-size: 1rem; }
+  .accueil .list-group-item { padding: .3rem .85rem; }
+  .accueil .list-group-item.sous-titre { padding: .15rem .85rem; }
+  .accueil .list-group-item.separation { border-top: 2px solid #ced4da; }
+  .accueil .callout { padding: .6rem 1rem; margin-bottom: .75rem; }
+  .accueil .depots .card-body { padding: .35rem .85rem; }
+  .accueil .depots .depot { padding: .1rem .75rem; border-left: 1px solid #dee2e6; }
+</style>
+<div class="container-fluid accueil">
+
+  {% if not a_des_droits() %}
+  <div class="alert alert-info d-flex align-items-center gap-2">
+    <i class="fas fa-user-lock fa-lg"></i>
+    <div>
+      <strong>{{ 'Votre compte n\'a encore aucun droit dans Cerebro.'|trans }}</strong>
+      {{ 'Un administrateur doit l\'ajouter à un groupe (menu « Comptes Cerebro »).'|trans }}
+    </div>
+  </div>
+  {% endif %}
+
+  {# Clés et certificats : expirations proches, incohérences, rotation en cours #}
+  {% set alertes_cles = cles_alertes() %}
+  {% if alertes_cles %}
+  <div class="alert alert-{{ alertes_cles|filter(a => a.niveau == 'danger') ? 'danger' : 'warning' }} py-2">
+    <strong><i class="fas fa-shield-alt me-1"></i>{{ 'Clés et certificats du serveur'|trans }} :</strong>
+    {% for a in alertes_cles %}{{ a.texte|trans(a.params|map(v => v|trans)) }}{{ not loop.last ? ' · ' }}{% endfor %}
+    <a href="{{ path('cles_index') }}" class="alert-link ms-1">{{ 'Voir'|trans }}</a>
+  </div>
+  {% endif %}
+
+  <div class="row">
+
+    {# 1. Import (seulement si une source externe est définie) + 2. Services, empilés dans la même colonne ;
+       sans import, les étapes sont renumérotées à partir de 1
+       EN: 1. Import (only when an external source is defined) + 2. Services; without import, steps renumbered from 1 #}
+    {% set avec_import = import_disponible() %}
+    {% set n = avec_import ? 1 : 0 %}
+    <div class="col-xl-4 col-md-12 d-flex flex-column">
+      {% if avec_import %}
+      <div class="card card-outline card-warning">
+        <div class="card-header">
+          <h3 class="card-title"><span class="badge text-bg-warning me-2">1</span>{{ 'Importer'|trans }}</h3>
+          {# Prérequis de l'import : phrase complète au survol / Import prerequisites: full sentence on hover #}
+          {% set prerequis = 'Avant d\'importer :'|trans ~ ' ' ~ 'l\'utilisateur, le poste et les tokens doivent être renseignés dans les sources de données externes.'|trans %}
+          <div class="card-tools">
+            <span class="cerebro-prerequis small text-warning-emphasis" tabindex="0" title="{{ prerequis }}" aria-label="{{ prerequis }}">
+              <i class="fas fa-exclamation-triangle text-warning me-1"></i>{{ 'Prérequis'|trans }}
+            </span>
+          </div>
+        </div>
+        <div class="card-body d-flex flex-wrap align-items-center justify-content-between py-2">
+          <span class="small me-2">{{ 'Depuis des sources de données externes.'|trans }}</span>
+          {% if is_granted('OUTIL_MODIFICATION', 'import.ad') %}
+          <a href="{{ path('import') }}" class="btn btn-warning btn-sm my-1 ms-auto">
+            <i class="fas fa-file-import me-1"></i> {{ 'Importer'|trans }}
+          </a>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+      <div class="card card-outline card-success flex-fill">
+        <div class="card-header">
+          <h3 class="card-title"><span class="badge text-bg-success me-2">{{ 1 + n }}</span>{{ 'Attribuer un service'|trans }}</h3>
+        </div>
+        <div class="card-body py-2">
+          <p class="small mb-2">{{ 'Rattacher chaque utilisateur et chaque ordinateur à son service.'|trans }}</p>
+          <a href="{{ path('utilisateurs_index') }}" class="btn btn-success btn-sm mb-1">
+            <i class="fas fa-user-alt me-1"></i> {{ 'Utilisateurs'|trans }}
+          </a>
+          <a href="{{ path('ordinateur_index') }}" class="btn btn-success btn-sm mb-1">
+            <i class="fas fa-desktop me-1"></i> {{ 'Ordinateurs'|trans }}
+          </a>
+        </div>
+      </div>
+    </div>
+
+    {# 3 (ou 2 sans import). Attribuer les attributs #}
+    <div class="col-xl-4 col-md-6 d-flex">
+      <div class="card card-outline card-primary w-100">
+        <div class="card-header">
+          <h3 class="card-title"><span class="badge text-bg-primary me-2">{{ 2 + n }}</span>{{ 'Attribuer les attributs'|trans }}</h3>
+        </div>
+        <div class="list-group list-group-flush">
+          <div class="list-group-item sous-titre bg-light"><small class="text-uppercase text-muted fw-bold">{{ 'Aux utilisateurs'|trans }}</small></div>
+          <a href="{{ path('utilisateurs_partages_index') }}" class="list-group-item list-group-item-action">
+            <i class="fas fa-fw fa-folder me-2 text-primary"></i>{{ 'Partages'|trans }}
+          </a>
+          <a href="{{ path('vpn_index') }}" class="list-group-item list-group-item-action">
+            <i class="fas fa-fw fa-network-wired me-2 text-primary"></i>VPN
+          </a>
+          <a href="{{ path('utilisateurs_applications_index') }}" class="list-group-item list-group-item-action">
+            <i class="fas fa-fw fa-newspaper me-2 text-primary"></i>{{ 'Applications'|trans }}
+          </a>
+          <div class="list-group-item sous-titre bg-light"><small class="text-uppercase text-muted fw-bold">{{ 'Aux ordinateurs'|trans }}</small></div>
+          <a href="{{ path('ordinateur_imprimantes_index') }}" class="list-group-item list-group-item-action">
+            <i class="fas fa-fw fa-print me-2 text-primary"></i>{{ 'Imprimantes'|trans }}
+          </a>
+        </div>
+      </div>
+    </div>
+
+    {# 4 (ou 3 sans import). Préparer les attributs #}
+    <div class="col-xl-4 col-md-6 d-flex">
+      <div class="card card-outline card-info w-100">
+        <div class="card-header">
+          <h3 class="card-title"><span class="badge text-bg-info me-2">{{ 3 + n }}</span>{{ 'Préparer les attributs'|trans }}</h3>
+        </div>
+        <div class="list-group list-group-flush">
+          <a href="{{ path('serveurs_index') }}" class="list-group-item list-group-item-action">
+            <i class="fas fa-fw fa-server me-2 text-info"></i>{{ 'Serveurs'|trans }}
+            <small class="text-muted">{{ '(en premier)'|trans }}</small>
+          </a>
+          <a href="{{ path('partages_index') }}" class="list-group-item list-group-item-action">
+            <i class="fas fa-fw fa-folder me-2 text-info"></i>{{ 'Partages'|trans }}
+          </a>
+          <a href="{{ path('app_printer_index') }}" class="list-group-item list-group-item-action">
+            <i class="fas fa-fw fa-print me-2 text-info"></i>{{ 'Imprimantes'|trans }}
+          </a>
+          {% if 'debs' not in menus_masques() %}
+          <a href="{{ path('ipsite_index') }}" class="list-group-item list-group-item-action separation" title="{{ 'Les dépôts sont choisis selon le réseau du poste'|trans }}">
+            <i class="fas fa-fw fa-ethernet me-2 text-info"></i>{{ 'Réseaux des dépôts'|trans }}
+          </a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+
+  </div>
+
+  {# Masqué si le module « Deb Repository » est masqué (page Statut de Cerebro) ou non consultable #}
+  {% if 'debs' not in menus_masques() and is_granted('OUTIL_LECTURE', 'debs.depots') %}
+  {# Statut des dépôts (même logique que la page « Status des repositorys ») #}
+  <div class="row"><div class="col-12">
+  <div class="card card-outline card-secondary depots">
+    <div class="card-body d-flex flex-wrap align-items-center">
+      <a href="{{ path('gestions_rep_index') }}" class="text-dark fw-bold me-3 text-nowrap" title="{{ 'Gérer les dépôts'|trans }}">
+        <i class="fas fa-box-open me-1"></i>{{ 'Dépôts'|trans }}</a>
+      {# Regroupement des dépôts par distribution #}
+      {% set groupes = {} %}
+      {% for depot in depots %}
+        {% set distrib = depot.system ? depot.system.system : 'Global' %}
+        {% set groupes = groupes|merge({(distrib): (groupes[distrib] ?? [])|merge([depot])}) %}
+      {% endfor %}
+      {% for distrib, liste in groupes %}
+        <span class="depot text-nowrap small">
+          <span class="text-muted fw-bold me-1">{{ distrib }}</span>
+          {% for depot in liste %}
+            {% if depot.status == 1 and depot.maj == 0 %}
+              {% set etat = {'couleur': 'success', 'icone': 'fa-check', 'texte': 'OK'|trans} %}
+            {% elseif depot.status == 1 %}
+              {% set etat = {'couleur': 'danger', 'icone': 'fa-exclamation-triangle', 'texte': 'À reconstruire'|trans} %}
+            {% else %}
+              {% set etat = {'couleur': 'warning', 'icone': 'fa-cog fa-spin', 'texte': 'En construction'|trans} %}
+            {% endif %}
+            {% set nom_depot = depot.repo|replace({
+              'Mise à jour des ': '', 'Mise à jour du ': '', 'Mise à jour de ': '', 'Mise à jour : ': '', 'Mise à jour - ': '', 'Mise à jour ': '', 'Mise à jour': '',
+              'mise à jour des ': '', 'mise à jour du ': '', 'mise à jour de ': '', 'mise à jour ': '', 'mise à jour': ''
+            })|trim(' -:') %}
+            <span class="{{ not loop.first ? 'ms-2' }}">
+              <strong>{{ nom_depot|first|upper ~ nom_depot|slice(1) }}</strong>
+              <span class="badge text-bg-{{ etat.couleur }}"><i class="fas {{ etat.icone }}"></i> {{ etat.texte }}</span>
+              <span class="text-muted" title="{{ 'Date de reconstruction'|trans }}">{{ depot.date ? depot.date|date('d/m/y H:i') : '—' }}</span>
+            </span>
+          {% endfor %}
+        </span>
+      {% else %}
+        <span class="text-muted small">{{ 'Aucun dépôt configuré.'|trans }}</span>
+      {% endfor %}
+
+    </div>
+  </div>
+  </div></div>
+  {% endif %}
+
+  <div class="row">
+
+    {# 10 derniers postes ayant contacté le serveur (droit de consultation des ordinateurs) #}
+    {% if is_granted('OUTIL_LECTURE', 'global.ordinateurs') %}
+    <div class="col-xl-6 d-flex">
+      <div class="card card-outline card-dark w-100">
+        <div class="card-header">
+          <h3 class="card-title"><i class="fas fa-satellite-dish me-2"></i>{{ 'Derniers postes ayant contacté le serveur'|trans }}</h3>
+          <div class="card-tools small text-body-secondary">
+            {% if contacts_horaires.total > 0 %}
+              {{ "Aujourd'hui : %count% contact|Aujourd'hui : %count% contacts"|trans({'%count%': contacts_horaires.total}) }}
+              · {{ 'pic à %heure%h (%nombre%)'|trans({'%heure%': contacts_horaires.pic, '%nombre%': contacts_horaires.max}) }}
+            {% else %}
+              {{ 'Aucun contact aujourd\'hui'|trans }}
+            {% endif %}
+          </div>
+        </div>
+        {# Contacts des postes aujourd'hui, heure par heure #}
+        <div class="cerebro-contacts-horaires border-bottom" aria-label="{{ 'Contacts des postes par heure aujourd\'hui'|trans }}">
+          <div class="cerebro-contacts-barres">
+            {% for heure, nb in contacts_horaires.heures %}
+              {% set a_venir = heure > contacts_horaires.courante %}
+              {% set hauteur = contacts_horaires.max > 0 ? max(2, (nb / contacts_horaires.max * 100)|round) : 2 %}
+              <span class="{{ a_venir ? 'a-venir' : '' }}{{ not a_venir and nb == contacts_horaires.max and nb > 0 ? ' pic' : '' }}{{ heure == contacts_horaires.courante ? ' courante' : '' }}"
+                    style="height: {{ a_venir ? 2 : hauteur }}%"
+                    title="{{ heure }}h – {{ heure + 1 }}h : {{ a_venir ? 'à venir'|trans : '%count% contact|%count% contacts'|trans({'%count%': nb}) }}"></span>
+            {% endfor %}
+          </div>
+          <div class="cerebro-contacts-axe">
+            {% for heure in 0..23 %}<span>{{ heure in [0, 6, 12, 18] ? heure ~ 'h' }}</span>{% endfor %}
+          </div>
+        </div>
+        <div class="card-body p-0 table-responsive">
+          <table class="table table-sm table-striped mb-0 small">
+            <thead>
+              <tr>
+                <th class="ps-3">{{ 'Poste'|trans }}</th>
+                <th>{{ 'Utilisateur'|trans }}</th>
+                <th>{{ 'Service'|trans }}</th>
+                <th>{{ 'Adresse IP'|trans }}</th>
+                <th class="pe-3 text-end">{{ 'Dernier contact'|trans }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for poste in derniers_contacts %}
+                <tr>
+                  <td class="ps-3 text-nowrap">{{ poste.nom }}</td>
+                  <td>
+                    {% for util in poste.utilisateurs %}
+                      <span title="{{ util.login }}">{{ util.nom }}</span>{{ not loop.last ? ', ' }}
+                    {% else %}
+                      <span class="text-muted">—</span>
+                    {% endfor %}
+                  </td>
+                  <td>{{ poste.service ? poste.service.nom : '—' }}</td>
+                  <td class="text-nowrap"><code>{{ poste.ipAdress ?: '—' }}</code></td>
+                  <td class="pe-3 text-end text-nowrap">{{ poste.contactDate|date('d/m/Y H:i') }}</td>
+                </tr>
+              {% else %}
+                <tr><td colspan="5" class="text-center text-muted py-2">{{ 'Aucun poste n\'a encore contacté le serveur.'|trans }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    {% endif %}
+
+    {# Colonne de droite : mises à jour des postes (consultation des ordinateurs) et dernières actions (journal) #}
+    {% set voir_maj = is_granted('OUTIL_LECTURE', 'global.ordinateurs') %}
+    {% set voir_journal = is_granted('OUTIL_LECTURE', 'global.journal') %}
+    {% if voir_maj or voir_journal %}
+    <div class="col-xl-6 d-flex flex-column gap-3">
+    {% if voir_maj %}
+      {# Postes ayant notifié leur mise à jour sur les 7 derniers jours, jour par jour #}
+      <div class="card card-outline card-success w-100 mb-0">
+        <div class="card-header">
+          <h3 class="card-title"><i class="fas fa-circle-check me-2"></i>{{ 'Mises à jour des postes'|trans }}</h3>
+          <div class="card-tools small text-body-secondary text-end">
+            {{ '7 derniers jours : %faites% / %actifs% postes (%pourcentage% %)'|trans({'%faites%': mises_a_jour.faites, '%actifs%': mises_a_jour.actifs, '%pourcentage%': mises_a_jour.pourcentage}) }}
+            {% if mises_a_jour.pic %}
+              · {{ 'pic le %jour% (%nombre%)'|trans({'%jour%': (jours_semaine[mises_a_jour.pic.semaine])|trans ~ ' ' ~ mises_a_jour.pic.date|date('d'), '%nombre%': mises_a_jour.max}) }}
+            {% endif %}
+          </div>
+        </div>
+        <div class="cerebro-maj-semaine" title="{{ 'Postes ayant notifié leur mise à jour au cours des 7 derniers jours, sur les postes actifs de la période'|trans }}">
+          <div class="progress mb-2" role="progressbar" aria-valuenow="{{ mises_a_jour.pourcentage }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ 'Postes mis à jour'|trans }}">
+            <div class="progress-bar bg-success" style="width: {{ mises_a_jour.pourcentage }}%"></div>
+          </div>
+          <div class="cerebro-maj-barres" aria-label="{{ 'Mises à jour des postes par jour'|trans }}">
+            {% for jour in mises_a_jour.jours %}
+              {# 80 % de la zone au plus : le reste pour le nombre au-dessus de la barre #}
+              {% set hauteur = mises_a_jour.max > 0 ? max(3, (jour.nb / mises_a_jour.max * 80)|round) : 3 %}
+              <div class="cerebro-maj-jour{{ loop.last ? ' aujourdhui' }}">
+                <span class="cerebro-maj-zone"><span class="cerebro-maj-nb">{{ jour.nb > 0 ? jour.nb }}</span><span class="cerebro-maj-barre{{ jour.nb == mises_a_jour.max and jour.nb > 0 ? ' pic' }}" style="height: {{ hauteur }}%"
+                      title="{{ (jours_semaine[jour.semaine])|trans }} {{ jour.date|date('d/m') }} : {{ '%count% poste|%count% postes'|trans({'%count%': jour.nb}) }}"></span></span>
+              </div>
+            {% endfor %}
+          </div>
+          <div class="cerebro-maj-axe">
+            {% for jour in mises_a_jour.jours %}<span class="{{ loop.last ? 'aujourdhui' }}">{{ (jours_semaine[jour.semaine])|trans }} {{ jour.date|date('d') }}</span>{% endfor %}
+          </div>
+        </div>
+      </div>
+    {% endif %}
+    {% if voir_journal %}
+      {# 5 dernières actions effectuées dans Cerebro (droit de consultation du journal) #}
+      <div class="card card-outline card-dark w-100 flex-grow-1">
+        <div class="card-header">
+          <h3 class="card-title"><i class="fas fa-history me-2"></i>{{ 'Dernières actions dans Cerebro'|trans }}</h3>
+          <div class="card-tools">
+            <a href="{{ path('app_log_index') }}" class="btn btn-tool" title="{{ 'Voir tout le journal'|trans }}">{{ 'Tout voir'|trans }} <i class="fas fa-angle-right"></i></a>
+          </div>
+        </div>
+        <div class="card-body p-0 table-responsive">
+          <table class="table table-sm table-striped mb-0 small" style="table-layout: fixed;">
+            <colgroup>
+              <col style="width: 8.5rem;"><col style="width: 7.5rem;"><col style="width: 10.5rem;"><col>
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="ps-3">{{ 'Date'|trans }}</th>
+                <th>{{ 'Utilisateur'|trans }}</th>
+                <th>{{ 'Action'|trans }}</th>
+                <th class="pe-3">{{ 'Détails'|trans }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for log in dernieres_actions %}
+                {% set couleur = {'ajout': 'success', 'création': 'success', 'creation': 'success', 'attribution': 'success', 'modification': 'info', 'mise à jour': 'info', 'import': 'warning', 'suppression': 'danger', 'erreur': 'danger', 'addition': 'success', 'add': 'success', 'assignment': 'success', 'update': 'info', 'deletion': 'danger', 'error': 'danger'}[log.action|lower] ?? 'secondary' %}
+                <tr>
+                  <td class="ps-3 text-nowrap">{{ log.date|date('d/m/Y H:i') }}</td>
+                  <td class="text-truncate" title="{{ log.user }}">{{ log.user }}</td>
+                  <td class="text-truncate" title="{{ log.action|journal_trans }} — {{ log.module|journal_trans }}">
+                    <span class="badge text-bg-{{ couleur }}">{{ log.action|journal_trans }}</span> {{ log.module|journal_trans }}
+                  </td>
+                  <td class="pe-3 text-truncate" title="{{ log.details|journal_trans }}">{{ log.details|journal_trans }}</td>
+                </tr>
+              {% else %}
+                <tr><td colspan="4" class="text-center text-muted py-2">{{ 'Aucune action enregistrée.'|trans }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    {% endif %}
+    </div>
+    {% endif %}
+
+  </div>
+
+</div>
+{% endblock %}

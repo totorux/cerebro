@@ -1,0 +1,6 @@
+# Cerebro - messages de connexion en anglais (complète ceux de Symfony)
+# Clé = texte français (affiché tel quel si la traduction manque)
+"Ce compte est désactivé.": "This account is disabled."
+"L'annuaire (LDAP) est injoignable : connexion AD impossible pour le moment.": "The directory (LDAP) is unreachable: AD sign-in is not possible for now."
+"L'annuaire (LDAP) est injoignable ou refuse le compte de consultation : connexion AD impossible pour le moment.": "The directory (LDAP) is unreachable or rejects the lookup account: AD sign-in is not possible for now."
+"Recherche impossible dans l'annuaire : vérifier EXTERNAL_AUTH_LDAP_BASE_DN et EXTERNAL_AUTH_LDAP_QUERY_STRING.": "Directory search failed: check EXTERNAL_AUTH_LDAP_BASE_DN and EXTERNAL_AUTH_LDAP_QUERY_STRING."

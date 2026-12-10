@@ -1,0 +1,78 @@
+{% extends 'base.html.twig' %}
+
+{# Adoption des clés de chiffrement des mots de passe (changement manuel) par le parc actif
+   EN: adoption of the password encryption keys (manual change) by the active computers #}
+{% block title %}CEREBRO : {{ 'Chiffrement des mots de passe'|trans }}{% endblock %}
+
+{% block titre_barre %}
+<h1 class="m-0">{{ 'Chiffrement des mots de passe'|trans }}</h1>
+<span class="text-body-secondary ms-2 text-truncate">{{ 'Clés des postes pour le changement de mot de passe manuel'|trans }}</span>
+{% endblock %}
+
+{% block body %}
+<style>
+  .cles-mdp td, .cles-mdp th { font-size: .85rem; vertical-align: middle; }
+</style>
+<div class="mb-3 d-flex flex-wrap gap-2 align-items-center">
+  <a href="{{ path('cles_index') }}" class="btn btn-sm btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i>{{ 'Clés et certificats du serveur'|trans }}</a>
+</div>
+
+<div class="card card-outline card-primary">
+  <div class="card-body">
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
+      <div class="progress flex-grow-1" style="height: .6rem; max-width: 24rem" role="progressbar" aria-valuenow="{{ parc.pourcent ?? 0 }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ 'Postes avec une clé'|trans }}">
+        <div class="progress-bar {{ parc.complet ? 'bg-success' : 'bg-warning' }}" style="width: {{ parc.pourcent ?? 0 }}%"></div>
+      </div>
+      <span><strong>{{ parc.avec + parc.attente }} / {{ parc.total }}</strong> {{ 'postes avec une clé'|trans }}{% if parc.pourcent is not null %} ({{ parc.pourcent }} %){% endif %}</span>
+    </div>
+    <div class="d-flex flex-wrap gap-2 small mb-3">
+      <span class="badge text-bg-success"><i class="fas fa-key me-1"></i>{{ 'Clé acceptée : %n%'|trans({'%n%': parc.avec}) }}</span>
+      <span class="badge text-bg-warning"><i class="fas fa-exclamation-triangle me-1"></i>{{ 'Autre clé en attente : %n%'|trans({'%n%': parc.attente}) }}</span>
+      <span class="badge text-bg-secondary"><i class="fas fa-unlock me-1"></i>{{ 'Sans clé : %n%'|trans({'%n%': parc.sans}) }}</span>
+    </div>
+
+    {% if clair %}
+      {% if parc.complet %}
+        <div class="alert alert-success py-2 mb-2"><i class="fas fa-check me-1"></i>{{ 'Tous les postes actifs ont une clé : vous pouvez passer CEREBRO_MDP_EN_CLAIR à 0 dans le .env (puis Deploy) pour ne plus jamais envoyer de mot de passe en clair.'|trans }}</div>
+      {% else %}
+        <div class="alert alert-info py-2 mb-2"><i class="fas fa-info-circle me-1"></i>{{ 'Transition : CEREBRO_MDP_EN_CLAIR=1, les postes sans clé reçoivent encore les mots de passe en clair. Passez-le à 0 quand tous les postes actifs auront une clé.'|trans }}</div>
+      {% endif %}
+    {% else %}
+      <div class="alert {{ parc.sans ? 'alert-warning' : 'alert-success' }} py-2 mb-2"><i class="fas fa-lock me-1"></i>{{ 'CEREBRO_MDP_EN_CLAIR=0 : aucun mot de passe n\'est envoyé en clair.'|trans }}
+        {% if parc.sans %}{{ 'Les postes sans clé n\'appliquent pas les changements de mot de passe.'|trans }}{% endif %}</div>
+    {% endif %}
+    <div class="small text-body-secondary">
+      {{ 'Parc actif : ordinateurs ayant contacté Cerebro dans les %jours% derniers jours.'|trans({'%jours%': parc.jours}) }}
+      {% if parc.inactifs %}{{ '%n% ordinateur(s) inactif(s) ignoré(s).'|trans({'%n%': parc.inactifs}) }}{% endif %}
+      {{ 'Un poste envoie sa clé après la mise à jour de cerebro-cli, à l\'ouverture de session.'|trans }}
+    </div>
+  </div>
+</div>
+
+<div class="card card-outline card-secondary">
+  <div class="card-header"><h3 class="card-title">{{ 'Postes actifs (%n%)'|trans({'%n%': parc.total}) }}</h3></div>
+  <div class="card-body p-0">
+    <table class="table table-sm table-striped mb-0 cles-mdp">
+      <thead><tr><th>{{ 'Poste'|trans }}</th><th>{{ 'Clé'|trans }}</th><th>{{ 'Empreinte'|trans }}</th><th>{{ 'Reçue le'|trans }}</th><th>{{ 'Dernier contact'|trans }}</th></tr></thead>
+      <tbody>
+      {% for l in parc.lignes %}
+        {% set o = l.ordinateur %}
+        <tr>
+          <td><a href="{{ path('ordinateur_show', {'id': o.id}) }}">{{ o.Nom }}</a></td>
+          <td>
+            {% if l.etat == 'avec' %}<span class="badge text-bg-success">{{ 'acceptée'|trans }}</span>
+            {% elseif l.etat == 'attente' %}<span class="badge text-bg-warning" title="{{ 'Autre clé reçue le %date% : à accepter ou refuser sur la fiche du poste'|trans({'%date%': o.CleMdpAttenteDate ? o.CleMdpAttenteDate|date('d/m/Y H:i') : '?'}) }}">{{ 'autre clé en attente'|trans }}</span>
+            {% else %}<span class="badge text-bg-secondary">{{ 'aucune'|trans }}</span>{% endif %}
+          </td>
+          <td>{% if o.CleMdpEmpreinte %}<code title="SHA-256 {{ o.CleMdpEmpreinte }}">{{ o.CleMdpEmpreinte|slice(0, 16) }}…</code>{% else %}—{% endif %}</td>
+          <td class="text-nowrap">{{ o.CleMdpDate ? o.CleMdpDate|date('d/m/Y H:i') : '—' }}</td>
+          <td class="text-nowrap">{{ o.ContactDate ? o.ContactDate|date('d/m/Y H:i') : '—' }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="text-body-secondary p-2">{{ 'Aucun poste actif.'|trans }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

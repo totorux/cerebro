@@ -1,0 +1,22 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}{{ 'UtilisateursPartages'|trans }}{% endblock %}
+
+{% block body %}
+    <h1>{{ 'UtilisateursPartages'|trans }}</h1>
+
+    <table class="table">
+        <tbody>
+            <tr>
+                <th>{{ 'Id'|trans }}</th>
+                <td>{{ utilisateurs_partage.id }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <a href="{{ path('utilisateurs_partages_index') }}">{{ 'back to list'|trans }}</a>
+
+    <a href="{{ path('utilisateurs_partages_edit', {'id': utilisateurs_partage.id}) }}">{{ 'edit'|trans }}</a>
+
+    {{ include('utilisateurs_partages/_delete_form.html.twig') }}
+{% endblock %}

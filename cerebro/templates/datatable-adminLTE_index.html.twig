@@ -1,0 +1,40 @@
+{#
+  Mise en page « liste » : carte avec titre, bouton d'action et tableau DataTables.
+  Blocs : titre_table, nouv_table (boutons), table (le <table id="dataTable">), bas.
+  Options DataTables propres à une page : bloc datatable_options (objet JS fusionné).
+#}
+{% extends 'base.html.twig' %}
+
+{% block stylesheets %}
+  {{ include('layout/_datatables_css.html.twig') }}
+{% endblock %}
+
+{# Titre dans la barre du haut (grand écran) ; dans la carte seulement sur petit écran / Title in the top bar #}
+{% block titre_barre %}
+  {%- set titre = block('titre_table')|trim -%}
+  {%- if titre is not empty %}<h1 class="m-0">{{ titre|raw }}</h1>{% endif -%}
+{% endblock %}
+
+{% block body %}
+  {% set actions = block('nouv_table')|trim %}
+  <div class="card card-outline card-primary shadow-sm mb-4">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2{{ actions is empty ? ' d-lg-none' }}">
+      <h3 class="card-title fw-bold text-primary mb-0 me-auto d-lg-none">{% block titre_table %}{% endblock %}</h3>
+      <div class="cerebro-actions ms-auto">{% block nouv_table %}{% endblock %}</div>
+    </div>
+    <div class="card-body">
+      {% block avant_table %}{% endblock %}
+      <div class="table-responsive">
+        {% block table %}{% endblock %}
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block javascripts %}
+  {{ include('layout/_datatables_js.html.twig') }}
+  <script src="{{ asset('js/connexion-distante.js') }}"></script>
+  <script>
+    Cerebro.dataTable('#dataTable', {% block datatable_options %}{}{% endblock %});
+  </script>
+{% endblock %}

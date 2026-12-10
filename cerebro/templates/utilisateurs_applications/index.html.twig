@@ -1,0 +1,63 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Attribution des applications'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Attribution des applications'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('utilisateurs_applications_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+{% endblock %}
+{% block table %}
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+                <th>{{ 'Utilisateurs'|trans }}</th>
+                <th>{{ 'Applications attribuées'|trans }}</th>
+                <th>{{ 'Applications héritées'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for utilisateur in utilisateurs %}
+            <tr>
+                <td>
+                  <a href="{{ path('utilisateurs_applications_edit_user', {'id': utilisateur.id}) }}" class="btn w-100 btn-outline-primary btn-sm">
+                    <span class="icon">
+                    <i class="fas fa-edit me-1"></i>{{ utilisateur.Login }} - ( {{ utilisateur.nom }} )
+                    </span>
+                  </a>
+                </td>
+                <td>
+                {% if utilisateur.UtilisateursApplications %}
+                  {% for application in utilisateur.UtilisateursApplications.Applications %}
+                    - {{ application.Nom }}<BR>
+                  {% else %}
+                    <em>{{ 'Aucune application individuelle'|trans }}</em>
+                  {% endfor %}
+                {% else %}
+                  <em>{{ 'Aucune application individuelle'|trans }}</em>
+                {% endif %}
+                </td>
+                <td>
+                  {% for applicationgroupe in utilisateur.Service %}
+                    {% if applicationgroupe.Nom == "EnAttente" %}
+                    {% else %}
+                      {{ 'Groupe : %nom%'|trans({'%nom%': applicationgroupe.Nom}) }} <BR>
+                      {% for gapplication in applicationgroupe.Applications %}
+                        &nbsp;&nbsp;&nbsp;&nbsp;- {{ gapplication.Nom }}<BR>
+                      {% endfor %}
+                    {% endif %}
+                  {% endfor %}
+                </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="2">{{ 'Pas de donnée trouvée'|trans }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

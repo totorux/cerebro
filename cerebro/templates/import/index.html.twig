@@ -1,0 +1,46 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}{{ 'Importation des données'|trans }}{% endblock %}
+
+{% block body %}
+
+<h1>{{ 'Importation des services :'|trans }}</h1>
+{% for service in new_services %}
+        - {{ service }}<BR>
+{% else %}
+{{ 'Pas de service à importer'|trans }}
+{% endfor %}
+
+<h1>{{ 'Importation des utilisateurs :'|trans }}</h1>
+{% for user in new_users %}
+        - {{ user }}<BR>
+{% else %}
+{{ 'Pas d\'utilisateur à importer'|trans }}
+{% endfor %}
+
+<h1>{{ 'Importation des ordinateurs :'|trans }}</h1>
+{% for pc in new_pcs %}
+        - {{ pc }}<BR>
+{% else %}
+{{ 'Pas d\'ordinateur à importer'|trans }}
+{% endfor %}
+
+<h1>{{ 'Importation des tokens :'|trans }}</h1>
+{% for token in nv_token %}
+        - {{ token }}<BR>
+{% else %}
+{{ 'Pas de tokens à importer'|trans }}
+{% endfor %}
+
+{% if new_pcs_err is not empty %}
+<details>
+    <summary>{{ '⚠️ Ordinateurs non importés (%new_pcs_err%) — non dans l\'AD, sans correspondance ou sans numéro'|trans({'%new_pcs_err%': new_pcs_err|length}) }}</summary>
+    <ul>
+        {% for pc in new_pcs_err %}
+            <li>{{ pc }}</li>
+        {% endfor %}
+    </ul>
+</details>
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,132 @@
+#!/bin/bash
+script_name="cerebro-cli"
+# The build tool does not substitute PKG_VER in DEBIAN scripts: read the
+# version from the dpkg database (falls back to "unknown").
+script_version="`dpkg-query -W -f='${Version}' cerebro-cli 2>/dev/null`"
+[ -n "$script_version" ] || script_version="unknown"
+logfile='/var/log/cerebro-cli.log'
+# Tous les dossiers de /home : on ne retire que les fichiers de Cerebro, absents des comptes qui n'en ont pas
+# EN: every /home folder: only Cerebro's files are removed, and they are missing from accounts that have none
+LISTUSERS=()
+for d in /home/*/; do
+	[ -d "$d" ] && LISTUSERS+=("$(basename "$d")")
+done
+dateinst=`date +%d-%m-%y" à "%Hh%M`
+
+# Fonctions
+
+removing(){
+	if [ -e "$1" ] || [ -L "$1" ]
+	then
+		rm -rf "$1"
+	fi
+}
+
+# Remove the PAM lines added by Cerebro. Otherwise, once the package is
+# removed, "auth required pam_exec.so /etc/security/u2f" points to a
+# missing file and blocks ALL logins.
+pam_cleanup(){
+	local ca=/etc/pam.d/common-auth
+	[ -e $ca ] || return 0
+	cp -a $ca $ca.cerebro-remove.bkp
+	sed -i '\%pam_exec\.so[[:space:]]*/etc/security/\(policy-run\|acces-management\|u2f\)%d' $ca
+	sed -i '/pam_u2f\.so/d' $ca
+	# install-token replaced pam_unix with "[success=9 ...] nullok_secure".
+	# Recompute the jump: number of lines up to the following pam_deny
+	# (standard Debian layout: pam_unix ... pam_deny, pam_permit).
+	local unix_ln deny_ln
+	unix_ln=`grep -n 'pam_unix\.so' $ca | grep 'success=9' | head -n 1 | cut -d: -f1`
+	if [ -n "$unix_ln" ]
+	then
+		# Saut = nombre de RÈGLES jusqu'à pam_deny inclus (les commentaires ne comptent pas pour PAM)
+		# EN: jump = number of RULES up to pam_deny included (comments do not count for PAM)
+		deny_ln=`awk -v s=$unix_ln 'NR>s && /^[[:space:]]*[^#[:space:]]/ { n++; if ($0 ~ /pam_deny\.so/) { print n; exit } }' $ca`
+		if [ -n "$deny_ln" ]
+		then
+			sed -i "${unix_ln}s%.*%auth\t[success=$deny_ln default=ignore]\tpam_unix.so nullok%" $ca
+			echo "$dateinst - PAM : pam_unix restored (success=$deny_ln)" >> $logfile
+		else
+			echo "$dateinst - WARNING PAM : pam_unix line still modified (success=9), manual check needed ($ca.cerebro-remove.bkp)" >> $logfile
+		fi
+	fi
+	echo "$dateinst - PAM : Cerebro lines removed (backup $ca.cerebro-remove.bkp)" >> $logfile
+}
+
+sudoers_cleanup(){
+	if grep -q 'NOPASSWD: /cerebro_cli/' /etc/sudoers
+	then
+		cp /etc/sudoers /tmp/sudoers.new
+		sed -i '\%NOPASSWD: /cerebro_cli/%d' /tmp/sudoers.new
+		if visudo -c -f /tmp/sudoers.new >/dev/null 2>&1
+		then
+			cp /tmp/sudoers.new /etc/sudoers
+		fi
+		rm -f /tmp/sudoers.new
+	fi
+}
+
+do_remove(){
+	echo "$dateinst - Removing: $script_name - version $script_version" >> $logfile
+	removing /etc/skel/.config/autostart-scripts/cerebro-policy.sh
+	removing /etc/skel/.config/plasma-workspace/shutdown/cerebro-policy.sh
+	removing /etc/skel/.cerebro-cli
+	for user in "${LISTUSERS[@]}"
+	do
+		removing "/home/$user/.config/autostart-scripts/cerebro-policy.sh"
+		removing "/home/$user/.config/plasma-workspace/shutdown/cerebro-policy.sh"
+		removing "/home/$user/.cerebro-cli"
+	done
+	pam_cleanup
+	# PAM / security links
+	removing /etc/security/policy-run
+	removing /etc/security/acces-management
+	removing /etc/security/u2f
+	# incron (the old sed 'gpo IN_CLOSE_WRITE' was invalid and removed
+	# nothing)
+	if [ -e /var/spool/incron/root ] && grep -q 'policy-run-late\|gpo-run-late' /var/spool/incron/root
+	then
+		sed -i '/policy-run-late/d;/gpo-run-late/d' /var/spool/incron/root
+		service incron restart
+	fi
+	sudoers_cleanup
+	removing /etc/xdg/autostart/cerebro_user_policy.sh.desktop
+	# /usr/bin links: package files are already gone at this point, so
+	# remove every link pointing to /cerebro_cli
+	find /usr/bin -maxdepth 1 -type l -lname '/cerebro_cli/*' -delete 2>/dev/null
+	removing /cerebro_cli/tmp/late-run.lock
+	removing /cerebro_cli/tmp/activate_modules.stamp
+	# Mise à jour automatique des postes : planification retirée / automatic computer update: schedule removed
+	removing /etc/cron.d/cerebro-desktop-update
+	if [ -e /var/spool/incron/root ] && grep -q 'cerebro-desktop-update' /var/spool/incron/root
+	then
+		sed -i '/cerebro-desktop-update/d' /var/spool/incron/root
+		incrontab --reload > /dev/null 2>&1
+	fi
+	[ -L /usr/local/sbin/cerebro-desktop-update ] && rm -f /usr/local/sbin/cerebro-desktop-update
+	removing /usr/local/sbin/cerebro-desktop-update-icone
+}
+
+# Purge : dossier de travail, journal et cache des paquets de cerebro-desktop-update supprimés
+# EN: purge: cerebro-desktop-update work folder, log and package cache removed
+do_purge(){
+	removing /var/lib/cerebro-desktop-update
+	removing /var/log/cerebro-desktop-update.log
+	removing /home/.apt-cache
+}
+
+# Script
+
+case "$1" in
+	remove)
+		do_remove
+	;;
+	purge)
+		do_remove
+		do_purge
+	;;
+	upgrade|failed-upgrade|abort-install|abort-upgrade|disappear)
+		echo "$dateinst - End Update: $script_name - version $script_version" >> $logfile
+	;;
+esac
+removing "/tmp/outils-cerebro_cli.update"
+exit 0

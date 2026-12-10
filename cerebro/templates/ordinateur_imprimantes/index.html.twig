@@ -1,0 +1,65 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Attribution des imprimantes'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Attribution des imprimantes'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('app_computer_to_printer_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+{% endblock %}
+{% block table %}
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+                <th>{{ 'Numéro et nom du poste'|trans }}</th>
+                <th>{{ 'Imprimante affectée'|trans }}</th>
+                <th>{{ 'Imprimante héritée'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for ordinateur in ordinateurs %}
+            <tr>
+                <td>
+                  <a href="{{ path('app_computer_to_printer_edit', {'id': ordinateur.id}) }}" class="btn w-100 btn-outline-primary btn-sm" title="{{ 'Édition de l\'imprimante'|trans }}">
+                    <span class="icon">
+                    <i class="fas fa-edit me-1"></i> {{ ordinateur.numS }} - {{ ordinateur.Nom }}
+                    </span>
+                  </a>
+                </td>
+                <td>
+                {% for imp in ordinateur.printers %}
+                  {% if imp.Model %}
+                    &nbsp;&nbsp;&nbsp;&nbsp;- {{ include('printer/_publiee.html.twig', {printer: imp, petit: true}) }}{{ imp.InventoryNumber }} : {{ imp.Name }}<BR>
+                  {% else %}
+                    {{ '- %inventorynumber% : %name% - OS : Non renseigné'|trans({'%inventorynumber%': imp.InventoryNumber, '%name%': imp.Name}) }}<BR>
+                  {% endif %}
+                {% endfor %}
+                </td>
+                <td>
+                {% if ordinateur.Office %}
+                  {% if ordinateur.Office.Name == "EnAttente" %}
+                  {% else %}
+                    {{ 'Bureau / Lieu : %name%'|trans({'%name%': ordinateur.Office.Name}) }}
+                    </br>
+                    {% for printer in ordinateur.Office.printers %}
+                        - {{ printer.InventoryNumber }} - {{ printer.Name }} : {{ printer.Model.Os.System }}<br>
+                    {% else %}
+                        <em>{{ 'Aucune imprimante associée'|trans }}</em>
+                    {% endfor %}
+                  {% endif %}
+                {% endif %}
+
+                </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="2">{{ 'Pas de donnée trouvée'|trans }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

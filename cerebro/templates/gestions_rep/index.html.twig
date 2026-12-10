@@ -1,0 +1,277 @@
+{% extends 'datatable-adminLTE_index_refresh.html.twig' %}
+
+{% block title %}{{ 'Statut des dépôts'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Statut des dépôts'|trans }}
+{% endblock %}
+{# « Global » toujours en haut, quel que soit le tri choisi : tri imposé sur la colonne cachée « rang »
+   EN: "Global" always on top, whatever the chosen sort: fixed pre-sort on the hidden "rank" column #}
+{% block datatable_options %}{
+  "orderFixed": {"pre": [[5, "asc"]]},
+  "columnDefs": [{"targets": 5, "visible": false, "searchable": false, "className": "noVis"}],
+  "layout": {"topStart": {"buttons": [
+    {"extend": "copy", "exportOptions": {"columns": ":not(.noVis)"}},
+    {"extend": "csv", "exportOptions": {"columns": ":not(.noVis)"}},
+    {"extend": "excel", "exportOptions": {"columns": ":not(.noVis)"}},
+    {"extend": "pdf", "exportOptions": {"columns": ":not(.noVis)"}},
+    {"extend": "print", "exportOptions": {"columns": ":not(.noVis)"}},
+    {"extend": "colvis", "columns": ":not(.noVis)"}
+  ]}}
+}{% endblock %}
+{% block table %}
+{% set act = '0' %}
+<p id="timer"></p>
+{% for type, messages in app.flashes(['success', 'info', 'warning', 'danger']) %}
+  {% for message in messages %}
+    <div class="alert alert-{{ type }} alert-dismissible">
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-hidden="true"></button>
+      {{ message|nl2br }}
+    </div>
+  {% endfor %}
+{% endfor %}
+{# Dernière tâche de nuit : mirroring, préchauffage et nettoyage du cache apt-cacher-ng / Last nightly job #}
+{% set pastille = {'ok': 'success', 'erreur': 'danger', 'interrompue': 'danger', 'retard': 'warning', 'en_cours': 'info', 'jamais': 'secondary'}[nuit.etat] %}
+<div class="alert alert-light border d-flex flex-wrap align-items-start gap-2 py-2 cerebro-nuit">
+  <span class="d-inline-block rounded-circle bg-{{ pastille }} flex-shrink-0 mt-1" style="width: .9rem; height: .9rem" title="{{ ('nuit_' ~ nuit.etat)|trans }}" data-etat="{{ nuit.etat }}"></span>
+  <div class="me-auto">
+    <strong>{{ 'Tâche de nuit des dépôts'|trans }}</strong>
+    <span class="text-body-secondary small">({{ 'mirroring, préchauffage et nettoyage du cache apt-cacher-ng'|trans }})</span><br>
+    {% if nuit.etat == 'jamais' %}
+      {{ 'Jamais exécutée.'|trans }}
+    {% elseif nuit.etat == 'en_cours' %}
+      <i class="fas fa-sync-alt fa-spin"></i> {{ 'En cours depuis le %date%.'|trans({'%date%': nuit.debut|date('d/m/Y H:i')}) }}
+    {% elseif nuit.etat == 'interrompue' %}
+      {{ 'Interrompue : démarrée le %date%, jamais terminée.'|trans({'%date%': nuit.debut|date('d/m/Y H:i')}) }}
+    {% else %}
+      {{ 'Dernière exécution le %date%'|trans({'%date%': nuit.fin|date('d/m/Y H:i')}) }}{% if nuit.debut %} ({{ '%n% min'|trans({'%n%': max(1, ((nuit.fin - nuit.debut) / 60)|round(0, 'floor'))}) }}){% endif %} :
+      {% if nuit.etat == 'erreur' %}<span class="text-danger">{{ '%n% problème(s)'|trans({'%n%': nuit.ko}) }}</span>
+      {% elseif nuit.etat == 'retard' %}<span class="text-warning-emphasis">{{ 'tout s\'est bien passé, mais plus de %h% h sans exécution : vérifiez le cron.'|trans({'%h%': 36}) }}</span>
+      {% else %}<span class="text-success">{{ 'tout s\'est bien passé.'|trans }}</span>{% endif %}
+    {% endif %}
+    {% if nuit.checks %}
+      <details class="small mt-1"{{ nuit.etat == 'erreur' ? ' open' }}><summary>{{ 'détail'|trans }}</summary>
+        <ul class="mb-0 ps-3">{% for c in nuit.checks %}<li class="{{ c.ok ? '' : 'text-danger' }}"><i class="fas {{ c.ok ? 'fa-check text-success' : 'fa-times' }}"></i> {{ c.texte }}</li>{% endfor %}</ul>
+      </details>
+    {% endif %}
+  </div>
+  <a href="{{ path('app_log_index', {'q': 'Préchauffage de nuit'}) }}" class="small text-nowrap">{{ 'Historique (journal)'|trans }} <i class="fas fa-arrow-right"></i></a>
+</div>
+{% if action_en_cours and not removal_running %}
+  {# Démarrage, durée écoulée et fin estimée (durées réelles des dernières exécutions) / Start, elapsed time and estimated end #}
+  {% set debut = action_en_cours.debut ?? null %}
+  {% set est = action_estimation ?? null %}
+  {% set depasse = est and maintenant > est.max %}
+  {% set m = debut ? ((maintenant.timestamp - debut.timestamp) // 60) : 0 %}
+  {% set ecoule = m >= 60 ? (m // 60) ~ ' h ' ~ ('%02d'|format(m % 60)) : m ~ ' min' %}
+  <div class="alert {{ depasse ? 'alert-warning' : 'alert-info' }}">
+    <i class="fas fa-lock"></i>
+    <strong>{{ ('Action en cours : %action% %system%'|trans({'%action%': action_en_cours.action, '%system%': action_en_cours.system == '-' ? '' : action_en_cours.system}))|trim }}</strong>
+    {% if debut %}
+      · {{ 'démarrée à %heure% (depuis %duree%)'|trans({'%heure%': debut|date('H:i'), '%duree%': ecoule}) }}
+      {% if est %}
+        {% set entre = 'entre %min% et %max%'|trans({'%min%': est.min|date('H:i'), '%max%': est.max|date('H:i')}) %}
+        · {% if depasse %}
+            {{ 'plus longue que prévu (fin estimée %entre%)'|trans({'%entre%': entre}) }}
+          {% elseif est.source == 'historique' %}
+            {{ 'fin estimée %entre% (d\'après les %n% dernières exécutions)'|trans({'%entre%': entre, '%n%': est.nb}) }}
+          {% else %}
+            {{ 'fin estimée %entre% (%n% distributions)'|trans({'%entre%': entre, '%n%': est.nb}) }}
+          {% endif %}
+      {% endif %}
+    {% endif %}
+    <br>{{ 'Les autres mises à jour sont verrouillées jusqu\'à la fin (la page se rafraîchit automatiquement).'|trans }}
+  </div>
+{% endif %}
+{% if removal_running %}
+  <div class="alert alert-info">
+    <i class="fas fa-sync-alt fa-spin"></i>
+    <strong>{{ 'Suppression de la distribution %system% en cours'|trans({'%system%': removal_running.system}) }}</strong> {{ 'depuis %minutes% min : les mises à jour des dépôts sont bloquées jusqu\'à la fin (la page se rafraîchit automatiquement).'|trans({'%minutes%': removal_running.minutes}) }}
+  </div>
+{% endif %}
+    <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+                <th>{{ 'Distribution'|trans }}</th>
+                <th>{{ 'Dépôts'|trans }}</th>
+                <th>{{ 'Statut'|trans }}</th>
+                <th>{{ 'Date de construction'|trans }}</th>
+                <th>{{ 'Actions'|trans }}</th>
+                <th>rang</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for gestions_rep in gestions_reps %}
+            <tr>
+                <td>
+                  {% if gestions_rep.System %}
+                    {{ gestions_rep.System.System }}
+                  {% else %}
+                    {{ 'Global'|trans }}
+                  {% endif  %}
+                </td>
+                <td>{{ gestions_rep.Repo|trans }}</td>
+                <td>
+                    <div align="center">
+                      {% if gestions_rep.Status ==  1 %}
+                        {% if gestions_rep.Maj ==  0 %}
+                          <div class="btn btn-success btn-icon-split btn-sm">
+                            <span class="icon text-white-50">
+                              <i class="fas fa-check"></i>
+                              <span class="text">{{ 'OK'|trans }}</span>
+                            </span>
+                          </div>
+                        {% else  %}
+                          <div class="btn btn-danger btn-icon-split btn-sm">
+                            <span class="icon text-white-50">
+                              <i class="fas fa-exclamation-triangle"></i>
+                              <span class="text">{{ 'Dépôt à reconstruire'|trans }}</span>
+                            </span>
+                          </div>
+                        {% endif  %}
+                      {% else  %}
+                        {% if gestions_rep.status ==  1 %}
+                        <div class="btn btn-danger btn-icon-split btn-sm">
+                          <span class="icon text-white-50">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <span class="text">{{ 'Dépôt en construction'|trans }}</span>
+                          </span>
+                        </div>
+                       {% else  %}
+                         <div class="btn btn-danger btn-icon-split btn-sm">
+                           <span class="icon text-white-50">
+                             <i class="fas fa-exclamation-triangle"></i>
+                             <span class="text">{{ 'Dépôt en construction'|trans }}</span>
+                           </span>
+                         </div>
+                       {% endif  %}
+                      {% endif  %}
+                    </div>
+                </td>
+                <td>{{ gestions_rep.Date ? gestions_rep.Date |date('d/m/Y H:i') : '' }}</td>
+                <td>
+                {# {'id': att_application.id}) } #}
+                <div align=center>
+{% if action_en_cours and not removal_running %}
+                  {# Une action tourne : aucun nouveau lancement possible / An action is running: no new start possible #}
+                  {% if gestions_rep.Status == 0 %}
+                    <small class="badge rounded-pill text-bg-info cerebro-badge-encours"><i class="fas fa-sync-alt fa-spin"></i> {{ 'Une action est en cours…'|trans }}</small>
+                  {% else %}
+                    <span class="btn btn-sm {{ gestions_rep.Maj == 1 ? 'btn-warning' : 'btn-secondary' }} cerebro-btn-maj disabled" aria-disabled="true" title="{{ 'Verrouillé : une action est en cours'|trans }}">
+                      <i class="fas fa-lock"></i><span>{{ 'Mettre à jour'|trans }}</span>
+                    </span>
+                  {% endif %}
+{% elseif removal_running %}
+                  <small class="badge rounded-pill text-bg-info cerebro-badge-encours" title="{{ 'Suppression de %system% en cours'|trans({'%system%': removal_running.system}) }}"><i class="fas fa-sync-alt fa-spin"></i> {{ 'Une action est en cours…'|trans }}</small>
+{% else %}
+{# + #}
+                  {% if gestions_rep.Status ==  1 %}
+                      {% if running_maj ==  0 %}
+                        {% if gestions_rep.Maj ==  1 %}
+                          <small class="badge rounded-pill text-bg-info cerebro-badge-encours"><i class="fas fa-sync-alt fa-spin"></i> {{ 'Une action est en cours…'|trans }}</small>
+                        {% else %}
+                          {% if running_status == 0 %}
+                            {% if gestions_rep.System %}
+                              <a href="{{ path('gestions_rep_management', {'action': gestions_rep.action , 'system': gestions_rep.System.System})}}" onclick="return confirm('{{ 'Êtes-vous sûr de vouloir faire : %repo% ?'|trans({'%repo%': gestions_rep.Repo|trans})|e('js') }}')" class="btn btn-sm btn-primary cerebro-btn-maj" title="{{ 'Mise à jour du dépôt'|trans }}">
+                            {% else %}
+                              <a href="{{ path('gestions_rep_management', {'action': gestions_rep.action , 'system': "-"})}}" onclick="return confirm('{{ 'Êtes-vous sûr de vouloir faire : %repo% ?'|trans({'%repo%': gestions_rep.Repo|trans})|e('js') }}')" class="btn btn-sm btn-primary cerebro-btn-maj" title="{{ 'Mise à jour du dépôt'|trans }}">
+                            {% endif  %}
+                             <i class="bi bi-arrow-repeat"></i><span>{{ 'Mettre à jour'|trans }}</span>
+                             </a>
+                           {% else %}
+                              <small class="badge rounded-pill text-bg-info cerebro-badge-encours"><i class="fas fa-sync-alt fa-spin"></i> {{ 'Une action est en cours…'|trans }}</small>
+                          {% endif  %}
+                         {% endif  %}
+                      {% else %}
+                        {% if gestions_rep.Maj == 0 %}
+                          {% if running_status == 0 and running_maj == 1 %}
+                            {% if gestions_rep.System %}
+                              <a href="{{ path('gestions_rep_management', {'action': gestions_rep.action , 'system': gestions_rep.System.System})}}" onclick="return confirm('{{ 'Êtes-vous sûr de vouloir faire : %repo% ?'|trans({'%repo%': gestions_rep.Repo|trans})|e('js') }}')" class="btn btn-sm btn-primary cerebro-btn-maj" title="{{ 'Mise à jour du dépôt'|trans }}">
+                            {% else %}
+                              <a href="{{ path('gestions_rep_management', {'action': gestions_rep.action , 'system': "-"})}}" onclick="return confirm('{{ 'Êtes-vous sûr de vouloir faire : %repo% ?'|trans({'%repo%': gestions_rep.Repo|trans})|e('js') }}')" class="btn btn-sm btn-primary cerebro-btn-maj" title="{{ 'Mise à jour du dépôt'|trans }}">
+                            {% endif  %}
+                             <i class="bi bi-arrow-repeat"></i><span>{{ 'Mettre à jour'|trans }}</span>
+                             </a>
+                          {% else %}
+                            <small class="badge rounded-pill text-bg-info cerebro-badge-encours"><i class="fas fa-sync-alt fa-spin"></i> {{ 'Une action est en cours…'|trans }}</small>
+                          {% endif  %}
+                        {% else %}
+                          {% if act == '1' %}
+                            <small class="badge rounded-pill text-bg-info cerebro-badge-encours"><i class="fas fa-sync-alt fa-spin"></i> {{ 'Une action est en cours…'|trans }}</small>
+                          {% else %}
+                            {% if gestions_rep.System %}
+                            {% else %}
+                            {% endif  %}
+                            {% if running_status == 0 %}
+                              {% if gestions_rep.System %}
+                                <a href="{{ path('gestions_rep_management', {'action': gestions_rep.action , 'system': gestions_rep.System.System})}}" onclick="return confirm('{{ 'Êtes-vous sûr de vouloir faire : %repo% ?'|trans({'%repo%': gestions_rep.Repo|trans})|e('js') }}')" class="btn btn-sm btn-primary cerebro-btn-maj" title="{{ 'Mise à jour du dépôt'|trans }}">
+                              {% else %}
+                                <a href="{{ path('gestions_rep_management', {'action': gestions_rep.action , 'system': "-"})}}" onclick="return confirm('{{ 'Êtes-vous sûr de vouloir faire : %repo% ?'|trans({'%repo%': gestions_rep.Repo|trans})|e('js') }}')" class="btn btn-sm btn-primary cerebro-btn-maj" title="{{ 'Mise à jour du dépôt'|trans }}">
+                              {% endif  %}  
+                              <i class="bi bi-arrow-repeat"></i><span>{{ 'Mettre à jour'|trans }}</span>
+                              </a>
+                            {% else %}
+                              <small class="badge rounded-pill text-bg-info cerebro-badge-encours"><i class="fas fa-sync-alt fa-spin"></i> {{ 'Une action est en cours…'|trans }}</small>
+                            {% endif  %}
+                          {% endif  %}
+                         {% endif  %}
+                      {% endif  %}
+                  {% else %}
+                    {% if gestions_rep.Maj ==  0 %}
+                      {% if running_maj ==  0 %}
+                      {% set act = '1' %}
+                      {% if assetExists( asset('repo-manager-notif') ) %}
+                        <small class="badge rounded-pill text-bg-secondary cerebro-badge-encours"><i class="far fa-clock"></i> {{ 'Mise à jour en cours, revenez plus tard…'|trans }}</small>
+                      {% else %}
+                        <a href="{{ path('gestions_rep_management', {'action': gestions_rep.action, 'system': gestions_rep.System ? gestions_rep.System.System : '-'}) }}" onclick="return confirm('{{ 'Êtes-vous sûr de vouloir faire : %repo% ?'|trans({'%repo%': gestions_rep.Repo|trans})|e('js') }}')" class="btn btn-sm btn-warning cerebro-btn-maj" title="{{ 'Mise à jour du dépôt'|trans }}">
+                          <i class="fas fa-exclamation-triangle"></i><span>{{ 'Mettre à jour'|trans }}</span>
+                        </a>
+                      {% endif %}
+                      {% else %}
+                          {% set act = '1' %}
+                          {% if assetExists( asset('repo-manager-notif') ) %}
+                            <small class="badge rounded-pill text-bg-secondary cerebro-badge-encours"><i class="far fa-clock"></i> {{ 'Mise à jour en cours, revenez plus tard…'|trans }}</small>
+                          {% else %}
+                            <a href="{{ path('gestions_rep_management', {'action': gestions_rep.action, 'system': gestions_rep.System ? gestions_rep.System.System : '-'}) }}" onclick="return confirm('{{ 'Êtes-vous sûr de vouloir faire : %repo% ?'|trans({'%repo%': gestions_rep.Repo|trans})|e('js') }}')" class="btn btn-sm btn-warning cerebro-btn-maj" title="{{ 'Mise à jour du dépôt'|trans }}">
+                              <i class="fas fa-exclamation-triangle"></i><span>{{ 'Mettre à jour'|trans }}</span>
+                            </a>
+                          {% endif %}
+                      {% endif  %}
+                    {% else %}
+                      {% if running_maj ==  0 %}
+                      <small class="badge rounded-pill text-bg-info cerebro-badge-encours"><i class="fas fa-sync-alt fa-spin"></i> {{ 'Une action est en cours…'|trans }}</small>
+                      {% else %}
+                        {% set act = '1' %}
+                        {% if assetExists( asset('repo-manager-notif') ) %}
+                          <small class="badge rounded-pill text-bg-secondary cerebro-badge-encours"><i class="far fa-clock"></i> {{ 'Mise à jour en cours, revenez plus tard…'|trans }}</small>
+                        {% else %}
+                          <a href="{{ path('gestions_rep_management', {'action': gestions_rep.action, 'system': gestions_rep.System ? gestions_rep.System.System : '-'}) }}" onclick="return confirm('{{ 'Êtes-vous sûr de vouloir faire : %repo% ?'|trans({'%repo%': gestions_rep.Repo|trans})|e('js') }}')" class="btn btn-sm btn-warning cerebro-btn-maj" title="{{ 'Mise à jour du dépôt'|trans }}">
+                            <i class="fas fa-exclamation-triangle"></i><span>{{ 'Mettre à jour'|trans }}</span>
+                          </a>
+                        {% endif %}
+                      {% endif  %}
+                    {% endif  %}
+                  {% endif  %}
+{# - #}
+{% endif %}
+                </div>
+                </td>
+                <td>{{ gestions_rep.System ? 1 : 0 }}</td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="6">
+                  {{ 'Cerebro non configuré !'|trans }}
+                  <div align=center>
+                  <a href="{{ path('o_s_index')}}" class="btn btn-danger btn-icon-split">
+                   <span class="icon text-white-50">
+                    <i class="fas"></i>
+                   </span>
+                   <span class="text">{{ 'Ajouter au moins une distribution'|trans }}</span>
+                  </a>
+                  </div>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

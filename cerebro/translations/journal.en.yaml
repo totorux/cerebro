@@ -1,0 +1,7 @@
+# Cerebro - journal : sens propre au journal (prioritaire sur messages)
+# Clé = texte français (affiché tel quel si la traduction manque)
+"Ajout": "Addition"
+"Création": "Creation"
+"Mise à jour": "Update"
+"Modification": "Update"
+"Suppression": "Deletion"

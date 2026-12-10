@@ -1,0 +1,13 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}{{ 'Edit GestionsRep'|trans }}{% endblock %}
+
+{% block body %}
+    <h1>{{ 'Edit GestionsRep'|trans }}</h1>
+
+    {{ include('gestions_rep/_form.html.twig', {'button_label': 'Mettre à jour'}) }}
+
+    <a href="{{ path('gestions_rep_index') }}">{{ 'back to list'|trans }}</a>
+
+    {{ include('gestions_rep/_delete_form.html.twig') }}
+{% endblock %}

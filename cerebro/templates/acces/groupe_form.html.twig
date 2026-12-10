@@ -1,0 +1,115 @@
+{% extends 'base.html.twig' %}
+
+{% block titre_barre %}<h1 class="m-0">{{ creation ? 'Nouveau groupe'|trans : 'Groupe %nom%'|trans({'%nom%': groupe.nom}) }}</h1>{% endblock %}
+
+{% block title %}CEREBRO : {{ creation ? 'nouveau groupe'|trans : 'groupe %nom%'|trans({'%nom%': groupe.nom}) }}{% endblock %}
+
+{% block body %}
+<div class="card card-outline card-primary shadow-sm" style="max-width: 900px">
+  <div class="card-header d-flex align-items-center gap-2">
+    <h3 class="card-title fw-bold text-primary mb-0 me-auto d-lg-none">{{ creation ? 'Nouveau groupe'|trans : 'Groupe %nom%'|trans({'%nom%': groupe.nom}) }}</h3>
+    <a href="{{ path('acces_groupe_index') }}" class="btn btn-secondary btn-sm ms-auto"><i class="fas fa-list me-1"></i>{{ 'Liste'|trans }}</a>
+  </div>
+  <div class="card-body">
+    {{ form_start(form) }}
+      {{ form_errors(form) }}
+      <div class="row g-3">
+        <div class="col-md-5">{{ form_row(form.nom) }}</div>
+        <div class="col-md-7">{{ form_row(form.description) }}</div>
+        <div class="col-12">{{ form_row(form.defautAd) }}</div>
+      </div>
+
+      <h4 class="h6 mt-3 mb-1">{{ 'Droits par page du menu'|trans }}</h4>
+      <p class="small text-body-secondary mb-2">{{ 'Une rubrique apparaît dans le menu dès qu\'au moins une de ses pages est accessible.'|trans }}</p>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-1 cerebro-droits-form">
+          <thead>
+            <tr>
+              <th>{{ 'Rubrique / page'|trans }}</th>
+              <th class="text-center">{{ 'Aucun'|trans }}</th>
+              <th class="text-center">{{ 'Consultation'|trans }}</th>
+              <th class="text-center">{{ 'Modification'|trans }}</th>
+            </tr>
+          </thead>
+          {% set bloc_precedent = null %}
+          {% for rubrique in outil_rubriques() %}
+          {% if rubrique.bloc != bloc_precedent %}
+          <tbody class="cerebro-droits-bloc">
+            <tr><th colspan="4" class="cerebro-droits-bloc-titre">{{ rubrique.bloc }}</th></tr>
+          </tbody>
+          {% set bloc_precedent = rubrique.bloc %}
+          {% endif %}
+          <tbody class="cerebro-droits-rubrique" data-rubrique="{{ rubrique.cle }}">
+            {% if rubrique.pages|length > 1 %}
+            <tr class="table-light">
+              <th scope="rowgroup">
+                <i class="fas fa-fw {{ rubrique.icone }} me-1 text-primary"></i>{{ rubrique.libelle }}
+              </th>
+              {% for valeur, libelle in {'': 'aucun', 'lecture': 'consultation', 'modification': 'modification'} %}
+                <td class="text-center">
+                  {% if rubrique.pages|length > 1 %}
+                  <button type="button" class="btn btn-link btn-sm p-0 small" data-droits-rubrique="{{ rubrique.cle }}" data-valeur="{{ valeur }}"
+                          title="{{ 'Toutes les pages de « %rubrique% » : %droit%'|trans({'%rubrique%': rubrique.libelle, '%droit%': libelle|trans}) }}">{{ 'toutes'|trans }}</button>
+                  {% endif %}
+                </td>
+              {% endfor %}
+            </tr>
+            {% endif %}
+            {% for outil in rubrique.pages %}
+              {% set champ = form['droit_' ~ outil_champ(outil)] %}
+              {% set seule = rubrique.pages|length == 1 %}
+              <tr{% if seule %} class="table-light"{% endif %}>
+                {% if seule %}
+                <th scope="row"><i class="fas fa-fw {{ rubrique.icone }} me-1 text-primary"></i>{{ rubrique.libelle }}</th>
+                {% else %}
+                <td class="ps-4"><i class="fas fa-fw {{ outil_icone(outil) }} me-1 text-body-secondary"></i>{{ outil_libelle(outil) }}</td>
+                {% endif %}
+                {% for choix in champ %}
+                  <td class="text-center">
+                    {{ form_widget(choix, {label: false, attr: {'aria-label': (seule ? rubrique.libelle : rubrique.libelle ~ ' › ' ~ outil_libelle(outil)) ~ ' : ' ~ choix.vars.label|trans}}) }}
+                  </td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+          {% endfor %}
+        </table>
+      </div>
+      <p class="small text-body-secondary">
+        {{ 'Toutes les pages en une fois :'|trans }}
+        <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-tous-droits="">{{ 'aucun'|trans }}</button> ·
+        <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-tous-droits="lecture">{{ 'consultation'|trans }}</button> ·
+        <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-tous-droits="modification">{{ 'modification'|trans }}</button>
+      </p>
+
+      {% if not creation %}
+        <p class="small text-body-secondary mb-0">
+          {{ 'Comptes du groupe (%nombre%) :'|trans({'%nombre%': groupe.comptes|length}) }}
+          {% for compte in groupe.comptes %}{{ compte.identifiant }}{{ not loop.last ? ', ' }}{% else %}{{ 'aucun'|trans }}{% endfor %}.
+          {{ 'Pour ajouter un compte, ouvrez sa fiche dans « Comptes ».'|trans }}
+        </p>
+      {% endif %}
+
+      <div class="mt-3">
+        <button class="btn btn-success"><i class="fas fa-save me-1"></i>{{ 'Enregistrer'|trans }}</button>
+      </div>
+    {{ form_end(form) }}
+  </div>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+<script>
+  function cocher(racine, valeur) {
+    racine.querySelectorAll('input[type=radio][value="' + valeur + '"]').forEach(function (r) { r.checked = true; });
+  }
+  document.querySelectorAll('[data-tous-droits]').forEach(function (bouton) {
+    bouton.addEventListener('click', function () { cocher(document.querySelector('.cerebro-droits-form'), bouton.getAttribute('data-tous-droits')); });
+  });
+  document.querySelectorAll('[data-droits-rubrique]').forEach(function (bouton) {
+    bouton.addEventListener('click', function () {
+      cocher(document.querySelector('tbody[data-rubrique="' + bouton.getAttribute('data-droits-rubrique') + '"]'), bouton.getAttribute('data-valeur'));
+    });
+  });
+</script>
+{% endblock %}

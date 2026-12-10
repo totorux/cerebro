@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+{# Mise en page simple de la page « À propos » pour un visiteur non connecté (même habillage que la page de connexion) #}
+<html lang="{{ app.request.locale }}" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Cerebro{% endblock %}</title>
+  <link rel="icon" href="{{ asset('assets/favicon.ico') }}">
+  <link rel="stylesheet" href="{{ asset('assets/vendor/source-sans-3/source-sans-3.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/vendor/fontawesome/css/all.min.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/vendor/adminlte/css/adminlte.min.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/cerebro/cerebro.css') }}">
+</head>
+<body class="cerebro-login cerebro-apropos-public">
+  <div class="container py-4" style="max-width: 960px">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+      <div class="login-logo m-0"><i class="fas fa-brain me-2"></i><b>CEREBRO</b></div>
+      <div class="d-flex align-items-center gap-3">
+        <span class="d-flex align-items-center gap-3 cerebro-login-langues">
+        {% for code, nom in cerebro_langues.disponibles %}
+          {% set drapeau %}<img src="{{ asset('assets/cerebro/img/drapeaux/' ~ code ~ '.svg') }}" class="cerebro-drapeau me-1" alt="">{% endset %}
+          {% if code == app.request.locale %}<strong>{{ drapeau }}{{ nom }}</strong>{% else %}<a href="{{ path('changer_langue', {langue: code}) }}" lang="{{ code }}">{{ drapeau }}{{ nom }}</a>{% endif %}
+        {% endfor %}
+        </span>
+        <a href="{{ path('login') }}" class="btn btn-light btn-sm"><i class="fas fa-sign-in-alt me-1"></i>{{ 'Connexion'|trans }}</a>
+      </div>
+    </div>
+    {% block body %}{% endblock %}
+  </div>
+</body>
+</html>

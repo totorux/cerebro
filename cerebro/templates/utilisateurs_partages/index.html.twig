@@ -1,0 +1,83 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Attribution des partages'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Attribution des partages'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('utilisateurs_partages_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+{% endblock %}
+{% block table %}
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+                <th>{{ 'Utilisateurs'|trans }}</th>
+                <th>{{ 'Partages perso'|trans }}</th>
+                <th>{{ 'Partages attribués'|trans }}</th>
+                <th>{{ 'Partages hérités'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for utilisateur in utilisateurs %}
+            <tr>
+                <td>
+                    <a href="{{ path('utilisateurs_partages_edit_user', {'id': utilisateur.id}) }}" class="btn w-100 btn-outline-primary btn-sm" title="{{ 'Édition des accès de l\'utilisateur %nom%'|trans({'%nom%': utilisateur.nom}) }}">
+                      <span class="icon">
+                      <i class="fas fa-edit me-1"></i>{{ utilisateur.login }} ({{ utilisateur.nom }})
+                      </span>
+                    </a>
+                </td>
+                <td>
+                  <div align=center>
+                    {% if utilisateur.PartagePerso == '1' %}
+                      <div class="btn btn-success btn-icon-split btn-sm">
+                        <span class="icon text-white-50">
+                          <i class="fas fa-check"></i>
+                        </span>
+                      </div>
+                      <p style="display: none;">Y</p>
+                    {% else  %}
+                      <div class="btn btn-danger btn-icon-split btn-sm">
+                        <span class="icon text-white-50">
+                          <i class="fas fa-exclamation-triangle"></i>
+                        </span>
+                      </div>
+                      <p style="display: none;">N</p>
+                    {% endif  %}
+                  </div>
+                </td>
+                <td>
+                  {% if utilisateur.UtilisateursPartages %}
+                    {% for partage in utilisateur.UtilisateursPartages.Partages %}
+                      {{ '- %nompartage% sur %nomserveur%'|trans({'%nompartage%': partage.NomPartage, '%nomserveur%': partage.Serveur.NomServeur}) }}<BR>
+                    {% else %}
+                      <em>{{ 'Aucun partage individuel'|trans }}</em>
+                    {% endfor %}
+                  {% else %}
+                    <em>{{ 'Aucun partage individuel'|trans }}</em>
+                  {% endif %}
+                </td>
+                <td>
+                  {% for partagegroupe in utilisateur.Service %}
+                    {% if partagegroupe.Nom == "EnAttente" %}
+                    {% else %}
+                      {{ 'Groupe : %nom%'|trans({'%nom%': partagegroupe.Nom}) }} <BR>
+                      {% for gpartage in partagegroupe.partages %}
+                      {{ '- %nompartage% sur %nomserveur%'|trans({'%nompartage%': gpartage.NomPartage, '%nomserveur%': gpartage.Serveur.NomServeur}) }}<BR>
+                      {% endfor %}
+                    {% endif %}
+                  {% endfor %}
+                </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="2">{{ 'Pas de donnée trouvée'|trans }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

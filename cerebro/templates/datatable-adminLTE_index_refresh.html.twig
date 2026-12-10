@@ -1,0 +1,7 @@
+{# Liste rechargée automatiquement toutes les 30 secondes (compte à rebours dans #timer) #}
+{% extends 'datatable-adminLTE_index.html.twig' %}
+{% block meta %}<meta http-equiv="refresh" content="30">{% endblock %}
+{% block javascripts %}
+  {{ parent() }}
+  <script>Cerebro.compteARebours('timer', 30);</script>
+{% endblock %}

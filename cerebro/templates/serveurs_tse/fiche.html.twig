@@ -1,0 +1,11 @@
+{# Fiche du serveur TSE et attribution aux utilisateurs / TSE server page and user assignment #}
+{% extends 'attribution/fiche.html.twig' %}
+{% block titre_fiche %}{{ 'Serveur TSE %nom%'|trans({'%nom%': ressource.NomServeur}) }}{% endblock %}
+{% block titre_carte %}{{ 'Serveur TSE'|trans }}{% endblock %}
+{% block lien_editer %}{{ path('serveurs_t_s_e_edit', {'id': ressource.id}) }}{% endblock %}
+{% block lien_liste %}{{ path('serveurs_t_s_e_index') }}{% endblock %}
+{% block caracteristiques %}
+  <tr><th>{{ 'Nom du serveur'|trans }}</th><td>{{ ressource.NomServeur }}</td></tr>
+  <tr><th>{{ 'Adresse'|trans }}</th><td>{{ ressource.IPServeur }}</td></tr>
+  <tr><th>{{ 'Services'|trans }}</th><td>{{ ressource.Groupe|map(s => s.Nom)|join(', ') ?: '—' }}</td></tr>
+{% endblock %}

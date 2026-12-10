@@ -1,0 +1,93 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Liste des utilisateurs'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Liste des utilisateurs'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('utilisateurs_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+{% endblock %}
+{% block table %}
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+                <th>{{ 'Nom de l\'utilisateur'|trans }}</th>
+                <th>{{ 'Ip'|trans }}</th>
+                <th>{{ 'Partage personnel'|trans }}</th>
+                <th>{{ 'Statut du mot de passe'|trans }}</th>
+                <th>{{ 'Service(s)'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for utilisateur in utilisateurs %}
+            <tr>
+              <td>
+                <a href="{{ path('utilisateurs_edit', {'id': utilisateur.id}) }}" class="btn w-100 btn-outline-primary btn-sm">
+                  <span class="icon">
+                   <i class="fas fa-edit me-1"></i>&nbsp;{{ utilisateur.Login }} ({{ utilisateur.Nom }})
+                  </span>
+                </a>
+            </td>
+              <td>
+                {% if utilisateur.IPOVPN %}
+                {{ '- OpenVPN : %ipovpn%'|trans({'%ipovpn%': utilisateur.IPOVPN}) }}<br>
+                {% endif  %}
+                {% if utilisateur.IPWGGSM %}
+                {{ '- WireGuard GSM : %ipwggsm%'|trans({'%ipwggsm%': utilisateur.IPWGGSM}) }}<br>
+                {% endif  %}
+                {% if utilisateur.IPWGPC %}
+                {{ '- WireGuard PC : %ipwgpc%'|trans({'%ipwgpc%': utilisateur.IPWGPC}) }}<br>
+                {% endif  %}
+              </td>
+              <td>
+                <div align="center">
+                  {% if utilisateur.PartagePerso == '1' %}
+                    <div class="btn btn-success btn-icon-split btn-sm">
+                      <span class="icon text-white-50">
+                        <i class="fas fa-check"></i>
+                      </span>
+                    </div>
+                    &nbsp;
+                  {% else  %}
+                    <div class="btn btn-danger btn-icon-split btn-sm">
+                      <span class="icon text-white-50">
+                        <i class="fas fa-exclamation-triangle"></i>
+                      </span>
+                    </div>
+                    &nbsp;
+                  {% endif  %}
+                </div></td>
+                <td>
+                  <div align="center">
+                    {% if utilisateur.NvMdp == '1' %}
+                      <div class="btn btn-danger btn-icon-split btn-sm">
+                        <span class="icon text-white-50">
+                          <i class="fas fa-exclamation-triangle me-1"></i>{{ 'En changement'|trans }}
+                        </span>
+                      </div>
+                      &nbsp;
+                    {% else  %}
+                      <div class="btn btn-success btn-icon-split btn-sm">
+                        <span class="icon text-white-50">
+                          <i class="fas fa-check"></i>
+                        </span>
+                      </div>
+                      &nbsp;
+                    {% endif  %}
+                  </div></td>
+              <td>
+              {% for service in utilisateur.service %}
+                {{ service.nom }}
+              {% endfor %}
+              </td>
+            </tr>
+        {# Liste vide : message de DataTables (une ligne « colspan » déclencherait l'alerte de colonnes)
+           EN: empty list: DataTables message (a "colspan" row would trigger the column warning) #}
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

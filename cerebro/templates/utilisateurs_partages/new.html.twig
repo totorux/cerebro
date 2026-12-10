@@ -1,0 +1,18 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Nouvelle attribution de partage'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Nouvelle attribution de partage'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('utilisateurs_partages_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+    {{ include('utilisateurs_partages/_form.html.twig') }}
+{% endblock %}

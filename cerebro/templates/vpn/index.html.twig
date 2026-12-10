@@ -1,0 +1,308 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+{% block title %}CEREBRO: {{ 'Liste des VPN'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Liste des VPN'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('vpn_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+{% endblock %}
+{% block table %}
+
+        {# ---------- Filtres par type d'accès ---------- #}
+        <div class="row g-2 align-items-end mb-3" id="filtresAcces">
+            {% if globe_wgpc %}
+            <div class="col-auto">
+                <label class="small mb-0" for="filtreWgpc">{{ 'WG PC'|trans }}</label>
+                <select id="filtreWgpc" class="form-control form-control-sm filtre-acces" data-filtre="wgpc">
+                    <option value="">{{ 'Tous'|trans }}</option>
+                    <option value="1">{{ 'Actif'|trans }}</option>
+                    <option value="0">{{ 'Non actif'|trans }}</option>
+                </select>
+            </div>
+            {% endif %}
+            {% if globe_wggsm %}
+            <div class="col-auto">
+                <label class="small mb-0" for="filtreWggsm">{{ 'WG GSM'|trans }}</label>
+                <select id="filtreWggsm" class="form-control form-control-sm filtre-acces" data-filtre="wggsm">
+                    <option value="">{{ 'Tous'|trans }}</option>
+                    <option value="1">{{ 'Actif'|trans }}</option>
+                    <option value="0">{{ 'Non actif'|trans }}</option>
+                </select>
+            </div>
+            {% endif %}
+            {% if globe_openvpn %}
+            <div class="col-auto">
+                <label class="small mb-0" for="filtreOpenvpn">{{ 'OpenVPN'|trans }}</label>
+                <select id="filtreOpenvpn" class="form-control form-control-sm filtre-acces" data-filtre="openvpn">
+                    <option value="">{{ 'Tous'|trans }}</option>
+                    <option value="1">{{ 'Actif'|trans }}</option>
+                    <option value="0">{{ 'Non actif'|trans }}</option>
+                </select>
+            </div>
+            {% endif %}
+            {% if globe_proxy %}
+            <div class="col-auto">
+                <label class="small mb-0" for="filtreProxy">{{ 'Proxy'|trans }}</label>
+                <select id="filtreProxy" class="form-control form-control-sm filtre-acces" data-filtre="proxy">
+                    <option value="">{{ 'Tous'|trans }}</option>
+                    <option value="1">{{ 'Actif'|trans }}</option>
+                    <option value="0">{{ 'Non actif'|trans }}</option>
+                </select>
+            </div>
+            {% endif %}
+            <div class="col-auto">
+                <button type="button" id="filtresAccesReset" class="btn btn-outline-secondary btn-sm">
+                    <i class="fas fa-undo"></i>{{ 'Réinitialiser'|trans }}
+                </button>
+            </div>
+        </div>
+
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+                <th>{{ 'Login'|trans }}</th>
+                <th>{{ 'Accès distant'|trans }}</th>
+                <th>{{ 'Configurations'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+          {% for vpn in vpns %}
+              {# Calcul des états une seule fois par ligne (même logique que les boutons vert/rouge) #}
+              {% set wgpc_fichier_existe = globe_wgpc ? assetExists( asset('ovpn/wgpc_' ~ vpn.IdUtilisateurs.login ~ '.conf') ) : false %}
+              {% set wggsm_fichier_existe = globe_wggsm ? assetExists( asset('ovpn/wggsm_' ~ vpn.IdUtilisateurs.login ~ '.png') ) : false %}
+              {% set ovpn_fichier_existe = globe_openvpn ? (assetExists( asset('ovpn/'~ vpn.IdUtilisateurs.login ~'.ovpn') ) or assetExists( asset('ovpn/'~ vpn.IdUtilisateurs.login ~'.conf') )) : false %}
+
+              {% set wgpc_actif = not ((vpn.WGPC == '0' or vpn.WGPC is none) and not wgpc_fichier_existe) %}
+              {% set wggsm_actif = not ((vpn.WGGSM == '0' or vpn.WGGSM is none) and not wggsm_fichier_existe) %}
+              {% set openvpn_actif = not (vpn.AccesVPN == '0' and not ovpn_fichier_existe) %}
+              {% set proxy_actif = vpn.AccesProxy != '0' %}
+
+              <tr data-wgpc="{{ wgpc_actif ? 1 : 0 }}"
+                  data-wggsm="{{ wggsm_actif ? 1 : 0 }}"
+                  data-openvpn="{{ openvpn_actif ? 1 : 0 }}"
+                  data-proxy="{{ proxy_actif ? 1 : 0 }}">
+                  <td>
+                    <a href="{{ path('vpn_edit', {'id': vpn.id}) }}" class="btn w-100 btn-outline-primary btn-sm" title="{{ 'Édition des accès de l\'utilisateur %nom%'|trans({'%nom%': vpn.IdUtilisateurs.nom}) }}">
+                      <span class="icon">
+                      <i class="fas fa-edit me-1"></i>{{ vpn.IdUtilisateurs.login }}
+                      </span>
+                    </a>
+                  </td>
+                  <td>
+                  <div class="cerebro-vpn-acces">
+
+                  {% if globe_wgpc %}
+                  <div class="acces">
+                      {% if not wgpc_actif %}
+                        <a href="#" data-maj-connexion
+                          data-maj-url="{{ path('maj_wg_pc', {'id': vpn.id}) }}"
+                          data-maj-url-ip="{{ path('maj_wg_pc_ip', {'id': vpn.id}) }}"
+                          data-confirm-message="{{ 'Ajouter un tunnel WireGuard PC à l\'utilisateur %nom% ?'|trans({'%nom%': vpn.IdUtilisateurs.nom}) }}"
+                          class="btn btn-danger btn-sm" title="{{ 'Création tunnel WireGuard PC'|trans }}">
+                          <i class="fas fa-fw fa-plus-circle"></i><span>{{ 'WG PC'|trans }}</span>
+                        </a>
+                      {% else  %}
+                        <a href="#" data-maj-connexion
+                          data-maj-url="{{ path('maj_wg_pc', {'id': vpn.id}) }}"
+                          data-maj-url-ip="{{ path('maj_wg_pc_ip', {'id': vpn.id}) }}"
+                          data-confirm-message="{{ 'Êtes-vous sûr de vouloir mettre à jour le tunnel WireGuard PC de l\'utilisateur %nom% ?'|trans({'%nom%': vpn.IdUtilisateurs.nom}) }}"
+                          class="btn btn-success btn-sm" title="{{ 'Révocation et création d\'un tunnel WireGuard PC'|trans }}">
+                          <i class="fas fa-fw fa-check-circle"></i><span>{{ 'WG PC'|trans }}</span>
+                        </a>
+                      {% endif  %}
+                        <small class="acces-date">{{ vpn.dateCreationWGPC ? vpn.dateCreationWGPC|date('Y-m-d H:i') : '' }}</small>
+                        </div>
+                  {% endif %}
+
+                  {% if globe_wggsm %}
+                      <div class="acces">
+                      {% if not wggsm_actif %}
+                          <a href="#" data-maj-connexion
+                            data-maj-url="{{ path('maj_wg_gsm', {'id': vpn.id}) }}"
+                            data-maj-url-ip="{{ path('maj_wg_gsm_ip', {'id': vpn.id}) }}"
+                            data-confirm-message="{{ 'Ajouter un tunnel WireGuard GSM à l\'utilisateur %nom% ?'|trans({'%nom%': vpn.IdUtilisateurs.nom}) }}"
+                            class="btn btn-danger btn-sm" title="{{ 'Création tunnel WireGuard GSM'|trans }}">
+                              <i class="fas fa-fw fa-plus-circle"></i><span>{{ 'WG GSM'|trans }}</span>
+                          </a>
+                          <small class="acces-date">{{ vpn.dateCreationWGGSM ? vpn.dateCreationWGGSM|date('Y-m-d H:i') : '' }}</small>
+                      {% else %}
+                          <a href="#" data-maj-connexion
+                            data-maj-url="{{ path('maj_wg_gsm', {'id': vpn.id}) }}"
+                            data-maj-url-ip="{{ path('maj_wg_gsm_ip', {'id': vpn.id}) }}"
+                            data-confirm-message="{{ 'Êtes-vous sûr de vouloir mettre à jour le tunnel WireGuard GSM de l\'utilisateur %nom% ?'|trans({'%nom%': vpn.IdUtilisateurs.nom}) }}"
+                            class="btn btn-success btn-sm" title="{{ 'Révocation et création d\'un tunnel WireGuard GSM'|trans }}">
+                              <i class="fas fa-fw fa-check-circle"></i><span>{{ 'WG GSM'|trans }}</span>
+                          </a>
+                          <small class="acces-date">{{ vpn.dateCreationWGGSM ? vpn.dateCreationWGGSM|date('Y-m-d H:i') : '' }}</small>
+                      {% endif %}
+                      </div>
+                  {% endif %}
+
+                  {% if globe_openvpn %}
+                        <div class="acces">
+                      {% if not openvpn_actif %}
+                        <a href="#" data-maj-connexion
+                          data-maj-url="{{ path('vpn_maj', {'id': vpn.id}) }}"
+                          data-maj-url-ip="{{ path('vpn_maj_ip', {'id': vpn.id}) }}"
+                          data-confirm-message="{{ 'Ajouter OpenVPN à l\'utilisateur %nom% ?'|trans({'%nom%': vpn.IdUtilisateurs.nom}) }}"
+                          class="btn btn-danger btn-sm" title="{{ 'Création certificat OpenVPN'|trans }}">
+                          <i class="fas fa-fw fa-plus-circle"></i><span>{{ 'OpenVPN'|trans }}</span>
+                        </a>
+                      {% else  %}
+                        <a href="#" data-maj-connexion
+                          data-maj-url="{{ path('vpn_maj', {'id': vpn.id}) }}"
+                          data-maj-url-ip="{{ path('vpn_maj_ip', {'id': vpn.id}) }}"
+                          data-confirm-message="{{ 'Êtes-vous sûr de vouloir mettre à jour la configuration OpenVPN de l\'utilisateur %nom% ?'|trans({'%nom%': vpn.IdUtilisateurs.nom}) }}"
+                          class="btn btn-success btn-sm" title="{{ 'Révocation et création d\'un nouveau certificat OpenVPN'|trans }}">
+                          <i class="fas fa-fw fa-check-circle"></i><span>{{ 'OpenVPN'|trans }}</span>
+                        </a>
+                      {% endif  %}
+                        <small class="acces-date">{{ vpn.RevDate ? vpn.RevDate|date('Y-m-d H:i') : '' }}</small>
+                        </div>
+                  {% endif %}
+
+                  {% if globe_proxy %}
+                        <div class="acces">
+                      {% if not proxy_actif %}
+                        <a href="{{ path('vpn_proxy', {'id': vpn.id}) }}" onclick="return confirm('{{ 'Êtes-vous sûr de vouloir ajouter la configuration proxy de l\'utilisateur %nom% ?'|trans({'%nom%': vpn.IdUtilisateurs.nom})|e('js') }}')"  class="btn btn-danger btn-sm" title="{{ 'Ajouter la connexion proxy'|trans }}">
+                          <i class="fas fa-fw fa-plus-circle"></i><span>{{ 'Proxy'|trans }}</span>
+                        </a>
+                      {% else  %}
+                        <a href="{{ path('vpn_proxy', {'id': vpn.id}) }}" onclick="return confirm('{{ 'Êtes-vous sûr de vouloir mettre à jour la configuration proxy de l\'utilisateur %nom% ?'|trans({'%nom%': vpn.IdUtilisateurs.nom})|e('js') }}')"  class="btn btn-success btn-sm" title="{{ 'Mise à jour des identifiants de connexion proxy'|trans }}">
+                          <i class="fas fa-fw fa-check-circle"></i><span>{{ 'Proxy'|trans }}</span>
+                        </a>
+                      {% endif  %}
+                      <small class="acces-date">&nbsp;</small>
+                    </div>
+                  {% endif %}
+
+                    </div>
+                  </td>
+                  <td>
+                    <div class="cerebro-vpn-fichiers">
+                        {% if assetExists( asset('ovpn/'~ vpn.IdUtilisateurs.login ~'.ovpn') ) %}
+                          <a href="{{ path('vpn_fichier', {'id': vpn.id, 'type': 'ovpn'}) }}" class="btn btn-outline-secondary btn-sm" download title="{{ vpn.IdUtilisateurs.login }}.ovpn">
+                            <i class="fas fa-fw fa-key"></i><span>{{ 'OpenVPN'|trans }}</span>
+                          </a>
+                        {% elseif assetExists( asset('ovpn/'~ vpn.IdUtilisateurs.login ~'.conf') ) %}
+                          <a href="{{ path('vpn_fichier', {'id': vpn.id, 'type': 'ovpn'}) }}" class="btn btn-outline-secondary btn-sm" download title="{{ vpn.IdUtilisateurs.login }}.conf">
+                            <i class="fas fa-fw fa-key"></i><span>{{ 'OpenVPN'|trans }}</span>
+                          </a>
+                        {% else %}
+                          <span class="vpn-sans-fichier">{{ vpn.commentaires ?: 'Pas de fichier OpenVPN !'|trans }}</span>
+                        {% endif %}
+                        {% if globe_wgpc and wgpc_fichier_existe %}
+                            <a href="{{ path('vpn_fichier', {'id': vpn.id, 'type': 'wgpc'}) }}" class="btn btn-outline-secondary btn-sm" download title="{{ 'wgpc_%login%.conf'|trans({'%login%': vpn.IdUtilisateurs.login}) }}">
+                              <i class="fas fa-fw fa-desktop"></i><span>{{ 'WG PC'|trans }}</span>
+                            </a>
+                        {% endif %}
+                        {% if globe_wggsm and wggsm_fichier_existe %}
+                            <button type="button" class="btn btn-outline-secondary btn-sm"
+                              data-bs-toggle="modal" data-bs-target="#modalImageWgGsm"
+                              data-img-src="{{ path('vpn_fichier', {'id': vpn.id, 'type': 'qr'}) }}"
+                              data-img-download="{{ path('vpn_fichier', {'id': vpn.id, 'type': 'qr', 'telecharger': 1}) }}"
+                              data-img-label="wggsm_{{ vpn.IdUtilisateurs.login }}.png"
+                              title="{{ 'Voir le QR code WireGuard GSM'|trans }}">
+                              <i class="fas fa-fw fa-qrcode"></i><span>{{ 'WG GSM'|trans }}</span>
+                            </button>
+                            {# Lien de partage à usage unique du QR code (uniquement si le PNG existe) #}
+                            {% include 'vpn/_partage_wg_gsm.html.twig' with {'vpn': vpn} %}
+                        {% endif %}
+                    </div>
+                  </td>
+              </tr>
+          {% else %}
+            <tr>
+                <td colspan="3">{{ 'Pas de donnée trouvée'|trans }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="modal fade" id="modalImageWgGsm" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">{{ 'QR Code WireGuard GSM'|trans }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ 'Fermer'|trans }}"></button>
+                </div>
+                <div class="modal-body text-center">
+                    <img id="modalImageWgGsmImg" src="" alt="{{ 'QR WireGuard GSM'|trans }}" class="img-fluid">
+                </div>
+                <div class="modal-footer">
+                    <a id="modalImageWgGsmDownload" href="" class="btn btn-outline-secondary btn-sm" download>
+                        <i class="fas fa-download"></i>{{ 'Télécharger'|trans }}
+                    </a>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ 'Fermer'|trans }}</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-bs-target="#modalImageWgGsm"]');
+        if (!btn) {
+            return;
+        }
+
+        document.getElementById('modalImageWgGsmImg').src = btn.dataset.imgSrc;
+        document.getElementById('modalImageWgGsmDownload').href = btn.dataset.imgDownload || btn.dataset.imgSrc;
+        document.getElementById('modalImageWgGsmDownload').setAttribute('download', btn.dataset.imgLabel);
+    });
+
+    /* ---------- Filtres Actif / Non actif ----------
+       Exécuté au "load" pour être sûr que jQuery, DataTables et
+       l'initialisation faite dans le template parent sont déjà en place. */
+    window.addEventListener('load', function () {
+        if (!window.jQuery || !jQuery.fn.dataTable) {
+            return;
+        }
+        var $ = jQuery;
+        var filtres = Array.prototype.slice.call(document.querySelectorAll('.filtre-acces'));
+
+        $.fn.dataTable.ext.search.push(function (settings, data, dataIndex) {
+            if (settings.nTable.id !== 'dataTable') {
+                return true;
+            }
+            var tr = settings.aoData[dataIndex].nTr;
+            for (var i = 0; i < filtres.length; i++) {
+                var valeur = filtres[i].value;
+                if (valeur === '') {
+                    continue;
+                }
+                if (tr.getAttribute('data-' + filtres[i].dataset.filtre) !== valeur) {
+                    return false;
+                }
+            }
+            return true;
+        });
+
+        // On n'initialise PAS la table ici (c'est le rôle du template parent) :
+        // on redessine seulement si elle est déjà initialisée.
+        function redessiner() {
+            if ($.fn.dataTable.isDataTable('#dataTable')) {
+                $('#dataTable').DataTable().draw();
+            }
+        }
+
+        filtres.forEach(function (f) {
+            f.addEventListener('change', redessiner);
+        });
+
+        document.getElementById('filtresAccesReset').addEventListener('click', function () {
+            filtres.forEach(function (f) { f.value = ''; });
+            redessiner();
+        });
+    });
+    </script>
+
+    {# Modale + script du lien de partage WG GSM : une seule fois, hors de la boucle #}
+    {% if globe_wggsm %}
+        {% include 'vpn/_modale_partage_wg.html.twig' %}
+    {% endif %}
+{% endblock %}

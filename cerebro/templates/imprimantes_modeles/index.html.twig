@@ -1,0 +1,78 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Gestion des modèles d\'imprimantes'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Gestion des modèles d\'imprimantes'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('imprimantes_modeles_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+{% endblock %}
+{% block table %}
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+              <th>{{ 'Références des imprimantes'|trans }}</th>
+              <th>{{ 'Configurations'|trans }}</th>
+              <th>{{ 'Attribution'|trans }}</th>
+              <th>{{ 'Pilotes'|trans }}</th>
+              <th>{{ 'Actions'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for imprimantes_modele in imprimantes_modeles %}
+            <tr>
+                <td>
+                  <a href="{{ path('imprimantes_modeles_edit', {'id': imprimantes_modele.id}) }}" class="btn w-100 btn-outline-primary btn-sm" title="{{ 'Édition du modèle d\'imprimante'|trans }}">
+                    <span class="icon">
+                    <i class="fas fa-edit me-1"></i>{{ '%ref% - OS : %system%'|trans({'%ref%': imprimantes_modele.Ref, '%system%': imprimantes_modele.Os.System}) }}
+                    </span>
+                  </a>
+                </td>
+                <td>{{ imprimantes_modele.NbConfigurations }}</td>
+                <td>
+                  {% for conf in imprimantes_modele.Printers %}
+                - {{ conf.InventoryNumber }} : {{ conf.Name }}</BR>
+                  {% else %}
+                </BR>
+                  {% endfor %}
+                </td>
+                <td>
+                  {% for pilote in imprimantes_modele.imprimantesPilotes %}
+                    {{ '- Pilotes :'|trans }}
+                    <a href="{{ path('imprimantes_pilotes_edit', {'id': pilote.id}) }}">
+                              {{ pilote.Nom }}
+                            </a> {{ '- Ppd :'|trans }}
+                    {% if assetExists( asset('ppd/' ~ pilote.Ppd) ) %}
+                    <a href="{{ asset('ppd/' ~ pilote.Ppd) }}">{{pilote.Ppd}}</a>
+                    {% else %}
+                      {{ 'PPD absent : problème de téléversement !'|trans }}
+                    {% endif %}</BR>
+                  {% endfor %}
+                </td>
+                <td>
+                  <div class="cerebro-actions">
+                    <a href="{{ path('imprimantes_modeles_show', {'id': imprimantes_modele.id}) }}" class="btn btn-success btn-icon-split btn-sm" title="{{ 'Voir les informations de l\'imprimante'|trans }}">
+                     <span class="icon text-white-50">
+                      <i class="fas fa-eye"></i>
+                     </span>
+                   </a>
+                  <a href="{{ path('imprimantes_pilotes_newpilote', {'modele': imprimantes_modele.id}) }}" class="btn btn-info btn-icon-split btn-sm" title="{{ 'Ajout de configuration'|trans }}">
+                   <span class="icon text-white-50">
+                    <i class="fas fa-archive"></i>
+                   </span>
+                 </a>
+                  </div>
+                </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="5">{{ 'Pas de donnée trouvée'|trans }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

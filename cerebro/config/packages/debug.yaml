@@ -1,0 +1,4 @@
+when@dev:
+    debug:
+        # Les dump() s'affichent dans la barre de débogage et le profiler (aucun serveur de dump externe)
+        dump_destination: null

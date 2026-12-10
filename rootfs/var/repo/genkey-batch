@@ -1,0 +1,9 @@
+%no-protection
+Key-Type: RSA
+Key-Length: 4096
+Name-Real: Cerebro
+Name-Email: root@localhost
+Name-Comment: Repo key
+Subkey-Type: RSA
+Subkey-Length: 4096
+Expire-Date: 0

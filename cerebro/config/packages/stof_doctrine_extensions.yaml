@@ -1,0 +1,6 @@
+# Gedmo : seul Timestampable est utilisé (created_at / updated_at de l'entité Vpn)
+stof_doctrine_extensions:
+    default_locale: fr_FR
+    orm:
+        default:
+            timestampable: true

@@ -1,0 +1,95 @@
+{% extends 'base.html.twig' %}
+
+{# Suppression d'un OS dont des ressources sont encore attribuées : choix de l'OS qui les reprend
+   EN: removal of an OS whose resources are still assigned: choice of the OS taking them over #}
+{% block title %}CEREBRO : {{ 'Supprimer %system%'|trans({'%system%': o.System}) }}{% endblock %}
+{% block titre_barre %}<h1 class="m-0">{{ 'Supprimer %system%'|trans({'%system%': o.System}) }}</h1>{% endblock %}
+
+{% block body %}
+<h1 class="d-lg-none">{{ 'Supprimer %system%'|trans({'%system%': o.System}) }}</h1>
+{% set libres_bureaux = inventaire.bureaux|filter(b => not b.attribuee)|length %}
+{% set libres_modeles = inventaire.modeles|filter(m => not m.attribuee)|length %}
+<div class="card card-outline card-danger">
+  <div class="card-body">
+    <div class="alert alert-warning">
+      <i class="fas fa-exclamation-triangle me-1"></i>
+      {{ 'Des ressources de cet OS sont encore attribuées à des postes ou des utilisateurs. Choisissez l\'OS qui les reprend.'|trans }}
+    </div>
+
+    <table class="table table-sm align-middle">
+      <thead><tr><th>{{ 'Type'|trans }}</th><th>{{ 'Ressource'|trans }}</th><th>{{ 'Attribuée à'|trans }}</th></tr></thead>
+      <tbody>
+      {% for b in inventaire.bureaux|filter(b => b.attribuee) %}
+        <tr>
+          <td>{{ 'Configuration de bureau'|trans }}</td>
+          <td>{{ b.nom }}</td>
+          <td>{{ '%g% groupe(s), %u% utilisateur(s)'|trans({'%g%': b.groupes, '%u%': b.utilisateurs}) }}</td>
+        </tr>
+      {% endfor %}
+      {% for m in inventaire.modeles|filter(m => m.attribuee) %}
+        <tr>
+          <td>{{ 'Modèle d\'imprimante'|trans }}</td>
+          <td>{{ m.nom }} <span class="text-body-secondary">({{ '%n% pilote(s)'|trans({'%n%': m.pilotes}) }})</span></td>
+          <td>{{ '%n% imprimante(s) : %b% bureau(x), %p% poste(s)'|trans({'%n%': m.imprimantes, '%b%': m.bureaux, '%p%': m.postes}) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+
+    {% if autres is empty %}
+      <div class="alert alert-danger mb-0">
+        <i class="fas fa-ban me-1"></i>{{ 'Aucun autre OS ne peut reprendre ces ressources : ajoutez d\'abord l\'OS de destination, ou retirez les attributions.'|trans }}
+      </div>
+      <a href="{{ path('o_s_index') }}" class="btn btn-secondary mt-3">{{ 'Retour'|trans }}</a>
+    {% else %}
+    <form method="post" action="{{ path('o_s_delete', {'id': o.id}) }}" id="form-supprimer-os"
+          data-wait="{{ 'Suppression de %system%…'|trans({'%system%': o.System}) }}" data-wait-detail="{{ 'Réattribution des ressources, suppression dans Cerebro puis lancement du nettoyage des dépôts.'|trans }}">
+      <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ o.id) }}">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <label for="cible" class="text-body-secondary">{{ 'Réattribuer à'|trans }}</label>
+        <select name="cible" id="cible" class="form-select w-auto" required>
+          {% for x in autres %}<option value="{{ x.id }}">{{ x.System }}</option>{% endfor %}
+        </select>
+      </div>
+      {# Noms déjà présents dans l'OS choisi / Names already present in the chosen OS #}
+      {% for id, noms in homonymes %}
+        <div class="alert alert-info py-2 mt-2 mb-0 cerebro-homonymes" data-os="{{ id }}" {{ loop.first ? '' : 'hidden' }}{% if noms is empty %} hidden data-vide="1"{% endif %}>
+          <i class="fas fa-info-circle me-1"></i>{{ 'Déjà présents dans cet OS, sous le même nom : %noms%. Les deux sont gardés, à fusionner ensuite.'|trans({'%noms%': noms|join(', ')}) }}
+        </div>
+      {% endfor %}
+
+      <p class="text-body-secondary small mt-3 mb-0">
+        <i class="fas fa-info-circle me-1"></i>
+        {{ 'Supprimés avec l\'OS (attribués à personne) : %b% configuration(s) de bureau, %m% modèle(s) d\'imprimantes sans imprimante, %d% paquet(s) custom ; ainsi que ses dépôts testing/stable et ses paquets dans le cache apt-cacher-ng.'|trans({'%b%': libres_bureaux, '%m%': libres_modeles, '%d%': inventaire.debs}) }}
+      </p>
+
+      <div class="d-flex justify-content-end gap-2 mt-3">
+        <a href="{{ path('o_s_index') }}" class="btn btn-secondary">{{ 'Annuler'|trans }}</a>
+        <button type="submit" class="btn btn-danger"><i class="fas fa-trash-alt me-1"></i>{{ 'Réattribuer et supprimer'|trans }}</button>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{{ include('_wait_overlay.html.twig') }}
+<script>
+(function () {
+  var choix = document.getElementById('cible');
+  var form = document.getElementById('form-supprimer-os');
+  if (!choix || !form) { return; }
+  function majHomonymes() {
+    document.querySelectorAll('.cerebro-homonymes').forEach(function (a) {
+      a.hidden = a.dataset.os !== choix.value || a.dataset.vide === '1';
+    });
+  }
+  choix.addEventListener('change', majHomonymes);
+  majHomonymes();
+  form.addEventListener('submit', function (e) {
+    var cible = choix.options[choix.selectedIndex].text;
+    if (!confirm({{ 'Réattribuer les ressources à %cible% puis supprimer définitivement %system% ?'|trans({'%system%': o.System})|json_encode|raw }}.replace('%cible%', cible))) {
+      e.preventDefault();
+    }
+  });
+})();
+</script>
+{% endblock %}

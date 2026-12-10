@@ -1,0 +1,63 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO : {{ 'comptes'|trans }}{% endblock %}
+{% block titre_table %}{{ 'Comptes Cerebro'|trans }}{% endblock %}
+{% block nouv_table %}
+  <a href="{{ path('acces_compte_new') }}" class="btn btn-primary btn-sm"><i class="fas fa-user-plus me-1"></i>{{ 'Nouveau compte'|trans }}</a>
+{% endblock %}
+
+{% block avant_table %}
+  {% for type, messages in app.flashes(['success', 'info', 'warning', 'danger']) %}
+    {% for message in messages %}
+      <div class="alert alert-{{ type }} alert-dismissible">{{ message|trans }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="{{ 'Fermer'|trans }}"></button></div>
+    {% endfor %}
+  {% endfor %}
+  <p class="text-body-secondary small mb-3">
+    {{ 'Mode de connexion :'|trans }} <strong>{{ ({ldap: 'annuaire (AD) uniquement', local: 'comptes locaux uniquement', mixte: 'comptes locaux et annuaire (AD)'}[mode] ?? mode)|trans }}</strong>
+    ({{ 'variable'|trans }} <code>CEREBRO_AUTH_MODE</code>).
+    {% if mode != 'local' %}{{ 'Un compte AD est créé automatiquement à sa première connexion.'|trans }}{% endif %}
+    {{ 'Les droits viennent des groupes ; un super administrateur a tous les droits.'|trans }}
+  </p>
+{% endblock %}
+
+{% block table %}
+<table class="table table-sm table-striped align-middle" id="dataTable" width="100%">
+  <thead>
+    <tr>
+      <th>{{ 'Identifiant'|trans }}</th>
+      <th>{{ 'Nom'|trans }}</th>
+      <th>{{ 'Type'|trans }}</th>
+      <th>{{ 'Groupes'|trans }}</th>
+      <th>{{ 'État'|trans }}</th>
+      <th>{{ 'Dernière connexion'|trans }}</th>
+      <th class="text-end">{{ 'Actions'|trans }}</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for compte in comptes %}
+    <tr>
+      <td class="text-nowrap">
+        {{ compte.identifiant }}
+        {% if compte.superAdmin %}<span class="badge text-bg-danger ms-1" title="{{ 'Tous les droits'|trans }}">{{ 'super admin'|trans }}</span>{% endif %}
+      </td>
+      <td>{{ compte.nom ?: '—' }}</td>
+      <td>{% if compte.local %}<span class="badge text-bg-secondary">{{ 'local'|trans }}</span>{% else %}<span class="badge text-bg-info">AD</span>{% endif %}</td>
+      <td>
+        {% for groupe in compte.groupes %}<span class="badge text-bg-light border me-1">{{ groupe.nom }}</span>{% else %}<span class="text-body-secondary">{{ 'aucun'|trans }}</span>{% endfor %}
+      </td>
+      <td>{% if compte.actif %}<span class="text-success">{{ 'actif'|trans }}</span>{% else %}<span class="text-danger">{{ 'désactivé'|trans }}</span>{% endif %}</td>
+      <td class="text-nowrap" data-order="{{ compte.derniereConnexion ? compte.derniereConnexion|date('U') : 0 }}">{{ compte.derniereConnexion ? compte.derniereConnexion|date('d/m/Y H:i') : 'jamais'|trans }}</td>
+      <td class="text-end text-nowrap">
+        <a href="{{ path('acces_compte_edit', {id: compte.id}) }}" class="btn btn-primary btn-icon-split btn-sm" title="{{ 'Modifier'|trans }}"><span class="icon text-white-50"><i class="fas fa-edit"></i></span></a>
+        {% if compte.id != app.user.id %}
+        <form method="post" action="{{ path('acces_compte_delete', {id: compte.id}) }}" class="d-inline">
+          <input type="hidden" name="_token" value="{{ csrf_token('supprimer_compte' ~ compte.id) }}">
+          <button class="btn btn-danger btn-icon-split btn-sm" title="{{ 'Supprimer'|trans }}" data-confirm="{{ 'Supprimer le compte %identifiant% ?'|trans({'%identifiant%': compte.identifiant}) }}"><span class="icon text-white-50"><i class="fas fa-trash-alt"></i></span></button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

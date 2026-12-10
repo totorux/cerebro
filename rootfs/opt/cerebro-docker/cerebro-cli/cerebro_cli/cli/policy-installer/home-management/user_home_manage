@@ -1,0 +1,114 @@
+#!/bin/bash
+
+# Source
+if [ ! -e /cerebro_cli/cli/cerebro-config ]
+then
+	echo 'ERROR : File : /cerebro_cli/cli/cerebro-config not existe or no access'
+else
+	source /cerebro_cli/cli/cerebro-config
+fi
+
+# Vars
+user=$1
+manual_run_stat
+policy_name='home-user-installer'
+policy_tmp="/cerebro_cli/tmp/home"
+url="$cerebro_server_url\/visu"
+user_file="$policy_tmp/home-$user.cfg"
+filetmp="$policy_tmp/home-$user-tmp.cfg"
+home_script_folder="$policy_tmp/scripts"
+home_script_url="https://$cerebrosrv/home"
+home_tmp_change="$policy_folder_user_tmp/change-home.tmp"
+app_lock_file="$policy_folder_user_tmp/cerebro-app.lock"
+apps_tmp_inst="$policy_folder_user_tmp/inst-apps.tmp"
+apps_tmp_rem="$policy_folder_user_tmp/rem-apps.tmp"
+sleep=300
+# util_id=`id -u $user`
+if [ ${#user} -eq 0 ]
+then
+	user=`who | grep tty | awk '{ print $1 }'`
+fi
+export DBUS_SESSION_BUS_ADDRESS=$(ps -u $user e | grep -Eo 'dbus-daemon.*ADDRESS=unix:abstract=/tmp/dbus-[A-Za-z0-9]{10}' | tail -c35)
+export XDG_RUNTIME_DIR="/run/user/`id -u $user`"
+export DISPLAY=:0
+
+echo "$policy_name::$user;$computer_name;$visulogin;$cerebro_server_url;$cert;$logfile;`date +%Y-%m-%d" at "%Hh%M`"
+
+# Function
+
+# msg_to_util () {
+# 	su - $user -c "DBUS_SESSION_BUS_ADDRESS=$(ps -u $user e | grep -Eo 'dbus-daemon.*ADDRESS=unix:abstract=/tmp/dbus-[A-Za-z0-9]{10}' | tail -c35) XDG_RUNTIME_DIR=/run/user/`id -u $user` DISPLAY=:0 $1"
+# }
+
+cleanning() {
+	# Cleanning
+	for file in $home_tmp_inst $home_tmp_rem $debs_rem_scripts $home_rem_scripts $debs_inst_scripts $home_inst_scripts $progressfile $app_lock_file
+	do
+		if [ -e $file ]
+		then
+			log "$policy_name" $debug_var "Cleanning $file"
+			rm $file
+		fi
+	done
+}
+
+# Script
+
+log "Start `date +%Y-%m-%d" at "%Hh%M`" $debug_var "admin-$policy_name"
+
+showtitle "admin-$policy_name"
+
+# For run after a start late
+if [ -e $policy_folder_tmp/late/start_late ] && [ -e $app_lock_file ]
+then
+	removing $app_lock_file
+fi
+
+j=0
+while [ -e $apps_tmp_inst ] || [ -e $apps_tmp_rem ] && [ $j -le $sleep ]
+do
+	log "waiting `date +%Y-%m-%d" at "%Hh%M`" $debug_var "admin-$policy_name : $j/$sleep"
+	if [ $j -eq $sleep ]
+	then
+		log "End `date +%Y-%m-%d" at "%Hh%M`" $debug_var "admin-$policy_name : time out"
+		exit 0
+	fi
+	((j++))
+	waiting 1
+done
+if [ $CEREBRO_MANUAL_RUN -eq 1 ]
+then
+	su -c "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user`ps -u $user e | grep 'dbus-daemon --config-file' | grep "DBUS_SESSION_BUS_ADDRESS=unix:path=/run" | awk -F "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user" '{ print $2 }' | awk '{ print $1 }'` && export DBUS_SESSION_BUS_ADDRESS && export DISPLAY=:0 && kdialog --msgbox \"$translate_user_desktop_end_msg\"" $user &
+	case `dpkg -s plasma-desktop  | grep '^Version:' | awk -F ':' '{ print $3 }' | awk -F "." '{ print $1$2}'` in
+		52*)
+			su -c "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user`ps -u $user e | grep 'dbus-daemon --config-file' | grep "DBUS_SESSION_BUS_ADDRESS=unix:path=/run" | awk -F "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user" '{ print $2 }' | awk '{ print $1 }'` && export DBUS_SESSION_BUS_ADDRESS && export DISPLAY=:0 && kbuildsycoca5 && kquitapp5 plasmashell && kstart5 plasmashell" $user &
+		;;
+		51*)
+			su -c "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user`ps -u $user e | grep 'dbus-daemon --config-file' | grep "DBUS_SESSION_BUS_ADDRESS=unix:path=/run" | awk -F "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user" '{ print $2 }' | awk '{ print $1 }'` && export DBUS_SESSION_BUS_ADDRESS && export DISPLAY=:0 && killall plasmashell && kstart plasmashell" $user &
+		;;
+		4*)
+			su -c "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user`ps -u $user e | grep 'dbus-daemon --config-file' | grep "DBUS_SESSION_BUS_ADDRESS=unix:path=/run" | awk -F "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user" '{ print $2 }' | awk '{ print $1 }'` && export DBUS_SESSION_BUS_ADDRESS && export DISPLAY=:0 && killall plasma-desktop && kstart plasma-desktop" $user &
+		;;
+		*)
+			log "$policy_name" $debug_var "Unknow KDE version"
+		;;
+	esac
+else
+	kdialog --msgbox "$translate_user_desktop_end_msg"
+	case `dpkg -s plasma-desktop  | grep '^Version:' | awk -F ':' '{ print $3 }' | awk -F "." '{ print $1$2}'` in
+		52*)
+			kbuildsycoca5 && kquitapp5 plasmashell && kstart5 plasmashell
+		;;
+		51*)
+			killall plasmashell && kstart plasmashell
+		;;
+		4*)
+			killall plasma-desktop && kstart plasma-desktop
+		;;
+		*)
+			log "$policy_name" $debug_var "Unknow KDE version"
+		;;
+	esac
+fi
+
+log "End `date +%Y-%m-%d" at "%Hh%M`" $debug_var "admin-$policy_name"

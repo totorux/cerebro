@@ -1,0 +1,19 @@
+twig:
+    file_name_pattern: '*.twig'
+    form_themes: ['bootstrap_5_layout.html.twig']
+    globals:
+        # Mode de connexion (ldap, local, mixte) : texte de la page de connexion, menu « mon compte »
+        cerebro_auth_mode: '%cerebro.auth_mode%'
+        # Langues proposées (sélecteur de la barre du haut et de la page de connexion)
+        cerebro_langues: '@App\Service\Langues'
+        # Version, licence et composants (bas du menu, page « À propos »)
+        cerebro_version: '@App\Service\CerebroVersion'
+        # Partage personnel des postes (API /visu) / Computers' personal share (/visu API)
+        cerebro_smb_perso: { serveur: '%cerebro.smb_perso_server%', domaine: '%cerebro.smb_domain%' }
+    date:
+        format: 'd/m/Y H:i'
+        timezone: Europe/Paris
+
+when@test:
+    twig:
+        strict_variables: true

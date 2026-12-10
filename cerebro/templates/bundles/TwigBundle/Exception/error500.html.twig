@@ -1,0 +1,14 @@
+{% extends '@Twig/Exception/_page_erreur.html.twig' %}
+{# Erreur du serveur : aucun détail technique affiché, une référence pour retrouver l'erreur dans les journaux
+   EN: server error: no technical detail shown, a reference to find the error in the logs #}
+{% block titre %}{{ 'Une erreur s\'est produite'|trans }}{% endblock %}
+{% block couleur %}danger{% endblock %}
+{% block icone %}fa-triangle-exclamation{% endblock %}
+{% block texte %}{{ 'Cerebro n\'a pas pu traiter la demande. L\'erreur est enregistrée : réessayez dans un instant. Si elle se répète, transmettez la référence ci-dessous à l\'administrateur.'|trans }}{% endblock %}
+{% block boutons %}
+  <button type="button" class="btn btn-primary" onclick="location.reload()"><i class="fas fa-rotate-right me-1"></i>{{ 'Réessayer'|trans }}</button>
+  <a href="{{ path('accueil') }}" class="btn btn-outline-primary"><i class="fas fa-home me-1"></i>{{ 'Retour à l\'accueil'|trans }}</a>
+{% endblock %}
+{% block reference %}
+  <div class="cerebro-erreur-ref mt-3">{{ 'Réf.'|trans }} {{ 'now'|date('d/m/Y H:i:s') }} · {{ app.request.pathInfo|default('/') }}</div>
+{% endblock %}

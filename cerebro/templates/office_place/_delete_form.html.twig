@@ -1,0 +1,9 @@
+<form method="post" action="{{ path('app_office_place_delete', {'id': office_place.id}) }}" onsubmit="return confirm('{{ 'Êtes-vous sûr de vouloir supprimer ce bureau ?'|trans|e('js') }}');">
+    <input type="hidden" name="_method" value="DELETE">
+    <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ office_place.id) }}">
+    <button class="btn btn-danger btn-icon-split">
+      <span class="icon text-white-50">
+          <i class="fas fa-trash-alt"></i>
+      </span>
+    </button>
+</form>

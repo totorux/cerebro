@@ -1,0 +1,38 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Édition modèle imprimante : %ref%'|trans({'%ref%': imprimantes_modele.Ref}) }}{% endblock %}
+{% block titre_table %}
+{{ 'Édition modèle imprimante : %ref%'|trans({'%ref%': imprimantes_modele.Ref}) }}
+{% endblock %}
+{% block nouv_table %}
+<table width=100%><tr><td>
+</td>
+<td>
+  <div align=right>
+<a href="{{ path('imprimantes_modeles_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+</td></tr>
+</table>
+{% endblock %}
+{% block table %}
+    {{ include('imprimantes_modeles/_form.html.twig', {'button_label': 'Mettre à jour'}) }}
+    {% set compteur = 0 %}
+{% for conf in imprimantes_modele.printers %}
+{% set compteur = compteur + 1 %}
+{% endfor %}
+{% if compteur == 0 %}
+      {{ include('imprimantes_modeles/_delete_form.html.twig') }}
+{% else %}
+    <div align=right >
+    <button type="button" class="btn btn-danger btn-icon-split" disabled title="{{ 'Suppression impossible : des imprimantes utilisent ce modèle'|trans }}">
+      <span class="icon text-white-50">
+          <i class="fas fa-trash-alt"></i>
+      </span>
+    </button>
+    </div>
+{% endif %}
+{% endblock %}

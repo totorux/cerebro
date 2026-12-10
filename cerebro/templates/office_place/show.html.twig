@@ -1,0 +1,131 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Gestion du bureau %name%'|trans({'%name%': office_place.Name}) }}{% endblock %}
+{% block titre_table %}
+{{ 'Bureaux : %name%'|trans({'%name%': office_place.Name}) }}
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('app_office_place_edit', {'id': office_place.id}) }}" class="btn btn-primary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-edit"></i>
+ </span>
+</a>
+<a href="{{ path('app_office_place_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+
+{% block table %}
+    <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <tbody>
+            <tr>
+                <th>{{ 'Bureaux / Lieux'|trans }}</th>
+                <td>{{ office_place.Name }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Adresse'|trans }}</th>
+                <td>{{ office_place.Address }}</td>
+            </tr>
+        </tbody>
+    </table>
+    <div align=right >
+    {{ include('office_place/_delete_form.html.twig') }}
+    </div>
+    <BR>
+    <div class="card-header py-3 d-flex align-items-center">
+      <h2 class="m-0 fw-bold text-primary">
+            {{ 'Liste des imprimantes'|trans }}
+      </h2>
+      {{ include('office_place/_attribuer.html.twig', {type: 'imprimantes', elements: toutes_imprimantes, dans_lieu: office_place.printers, titre: 'Imprimantes du lieu %lieu%'|trans({'%lieu%': office_place.Name})}) }}
+    </div>
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+            <thead>
+                <tr>
+                    <th>{{ 'NumI'|trans }}</th>
+                    <th>{{ 'Nom'|trans }}</th>
+                    <th>{{ 'Publié'|trans }}</th>
+                    <th>{{ 'Modèle'|trans }}</th>
+                    <th>{{ 'Adresse IP'|trans }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for printer in office_place.printers %}
+                    <tr>
+                        <td>
+                            <a href="{{ path('app_printer_edit', {'id': printer.id}) }}" title="{{ 'Édition de l\'imprimante'|trans }}">
+                                {{ printer.InventoryNumber }}
+                            </a>
+                        </td>
+                        <td>{{ printer.name }}</td>
+                        <td>
+                        <div align="center">
+                            {{ include('printer/_publiee.html.twig', {printer: printer}) }}
+                        </div></td>
+                        <td>{{ '%ref% - OS : %system% - Configurations : %nb%'|trans({'%ref%': printer.Model.Ref, '%system%': printer.Model.Os.System, '%nb%': printer.Model.NbConfigurations}) }}</td>
+                        <td>{{ printer.IpAddress }}</td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="4">{{ 'Pas de donnée trouvée'|trans }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    <BR>
+    <div class="card-header py-3 d-flex align-items-center">
+      <h2 class="m-0 fw-bold text-primary">
+            {{ 'Liste des ordinateurs'|trans }}
+      </h2>
+      {{ include('office_place/_attribuer.html.twig', {type: 'postes', elements: tous_postes, dans_lieu: office_place.ordinateurs, titre: 'Postes du lieu %lieu%'|trans({'%lieu%': office_place.Name})}) }}
+    </div>
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+            <thead>
+                <tr>
+                    <th>{{ 'Numéro du poste'|trans }}</th>
+                    <th>{{ 'Nom du poste'|trans }}</th>
+                    <th>{{ 'Utilisateurs'|trans }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ordinateur in office_place.ordinateurs %}
+                    <tr>
+                        <td>
+                            <a href="{{ path('ordinateur_edit', {'id': ordinateur.id}) }}" title="{{ 'Édition des paramètres du poste'|trans }}">
+                                {{ ordinateur.numS }}
+                            </a>
+                        </td>
+                        <td>{{ ordinateur.Nom }}</td>
+                        <td>
+                        {% for utilisateur in ordinateur.utilisateurs %}
+                            - {{ utilisateur.nom }}</BR>
+                        {% endfor %}
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="4">{{ 'Pas de donnée trouvée'|trans }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+{% endblock %}
+
+{% block javascripts %}
+  {{ parent() }}
+  <script>
+  // Fenêtres sorties du tableau (pile d'affichage) puis listes à double colonne / Windows moved out, then dual lists
+  document.querySelectorAll('.modal[id^="attribuer-"]').forEach(function (m) { document.body.appendChild(m); });
+  Cerebro.dualListbox('.cerebro-attribuer-liste');
+  if (window.jQuery && jQuery.fn.bootstrapDualListbox) {
+    jQuery('.cerebro-attribuer-liste').each(function () {
+      jQuery(this).bootstrapDualListbox('setNonSelectedListLabel', {{ 'Autres lieux (cliquer pour ajouter)'|trans|json_encode|raw }});
+      jQuery(this).bootstrapDualListbox('setSelectedListLabel', {{ 'Dans ce lieu (cliquer pour retirer)'|trans|json_encode|raw }});
+      jQuery(this).bootstrapDualListbox('setSelectorMinimalHeight', 260);
+    });
+  }
+  </script>
+{% endblock %}

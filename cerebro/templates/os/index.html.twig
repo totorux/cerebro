@@ -1,0 +1,359 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block meta %}{% if removals|filter(r => r.running)|length > 0 or preparation_en_cours %}<meta http-equiv="refresh" content="10">{% endif %}{% endblock %}
+{# Bouton "Masquer" : supprime le bilan côté serveur (sinon il reste affiché 24 h) #}
+{% macro ack(r) %}
+      <form method="post" action="{{ path('o_s_removal_ack', {'system': r.system}) }}" style="float:right; margin-left:1em">
+        <input type="hidden" name="_token" value="{{ csrf_token('removal_ack' ~ r.system) }}">
+        <button type="submit" class="btn btn-sm btn-light" title="{{ 'Masquer ce message'|trans }}">{{ 'Masquer'|trans }}</button>
+      </form>
+{% endmacro %}
+{# Choix du jour par son nom (valeur au format cron) #}
+{% macro choix_jour(valeur) %}
+  {% set v = valeur == '7' ? '0' : valeur %}
+  {% set jours = {'1': 'lundi', '2': 'mardi', '3': 'mercredi', '4': 'jeudi', '5': 'vendredi', '6': 'samedi', '0': 'dimanche', '1-5': 'du lundi au vendredi', '*': 'tous les jours'} %}
+  <select name="jour" class="form-select form-select-sm" style="width: auto">
+    {% for code, nom in jours %}<option value="{{ code }}" {{ v == code ? 'selected' }}>{{ nom|trans }}</option>{% endfor %}
+    {% if v not in jours|keys %}<option value="{{ v }}" selected>{{ v|auto_update_jour }}</option>{% endif %}
+  </select>
+{% endmacro %}
+{# Formulaire de planification d'un script auto-update (jour, heure, actif) #}
+{% macro planif(sc, jour_defaut, heure_defaut) %}
+  <form method="post" action="{{ path('o_s_auto_update_planifier', {'nom': sc.nom}) }}" class="d-flex flex-wrap gap-1 align-items-center mt-1"
+    onsubmit="return confirm('{{ 'Enregistrer la planification de %nom% ?'|trans({'%nom%': sc.nom})|e('js') }}');">
+    <input type="hidden" name="_token" value="{{ csrf_token('auto_update_' ~ sc.nom) }}">
+    <div class="form-check form-check-inline mb-0 me-1"><input class="form-check-input" type="checkbox" name="actif" value="1" id="actif-{{ sc.nom }}" {{ sc.actif ? 'checked' }}>
+      <label class="form-check-label small" for="actif-{{ sc.nom }}">{{ 'chaque'|trans }}</label></div>
+    {{ _self.choix_jour(sc.jour ?? jour_defaut) }}
+    <span class="small">{{ 'à'|trans }}</span>
+    <input type="time" name="heure" class="form-control form-control-sm" style="width: 6.5rem" value="{{ sc.heure ?? heure_defaut }}">
+    <button class="btn btn-sm btn-outline-primary" title="{{ 'Enregistrer la planification'|trans }}"><i class="fas fa-save"></i></button>
+  </form>
+{% endmacro %}
+{# Une ligne de script auto-update #}
+{% macro script(sc, jour_defaut, heure_defaut) %}
+  {% set sources = {image: 'image Docker'|trans, pousse: 'téléversé'|trans, 'pousse-remplace': 'téléversé (remplace l\'image)'|trans} %}
+  {% set planifs = {page: '', env: '(.env)'|trans, 'env-hasard': '(.env)'|trans, aucune: ''} %}
+  <div class="border rounded p-1 mb-1 small">
+    <code>{{ sc.nom }}</code> <span class="badge text-bg-{{ sc.source == 'image' ? 'secondary' : 'info' }}">{{ sources[sc.source] }}</span>
+    {% if sc.pousse %}<span class="text-body-secondary">{{ 'le %date%'|trans({'%date%': sc.pousse.date|date('d/m/Y H:i')}) }}{{ sc.pousse.par is defined ? ' — ' ~ sc.pousse.par }}</span>{% endif %}
+    —
+    {% if sc.actif %}<i class="fas fa-clock text-success"></i> {{ 'exécuté %jour% à %heure%'|trans({'%jour%': sc.jour|auto_update_jour, '%heure%': sc.heure}) }} {{ planifs[sc.planif] }}
+    {% else %}<span class="text-body-secondary"><i class="fas fa-pause"></i> {{ 'non planifié'|trans }}</span>{% endif %}
+    {{ _self.planif(sc, jour_defaut, heure_defaut) }}
+    {# Dernière exécution : début, fin, durée, résultat / Last run: start, end, duration, result #}
+    {% set ex = sc.execution ?? null %}
+    <div class="mt-1 cerebro-auto-update-execution">
+      {% if ex is null %}
+        <span class="text-body-secondary">{{ 'Jamais exécuté'|trans }}</span>
+      {% else %}
+        {% set etats = {
+          'ok': ['success', 'fa-check', 'ok'|trans],
+          'erreur': ['danger', 'fa-times', 'erreur (code %code%)'|trans({'%code%': ex.code})],
+          'en-cours': ['primary', 'fa-spinner fa-spin', 'en cours'|trans],
+          'interrompue': ['warning', 'fa-exclamation-triangle', 'interrompue'|trans]
+        } %}
+        {% set e = etats[ex.etat] %}
+        <span class="badge text-bg-{{ e[0] }}"><i class="fas {{ e[1] }} me-1"></i>{{ e[2] }}</span>
+        {% if ex.fin %}
+          {% set m = ex.duree // 60 %}
+          {{ 'Dernière exécution : %jour%, %debut% → %fin% (%duree%)'|trans({
+              '%jour%': ex.debut|date('d/m/Y'), '%debut%': ex.debut|date('H:i'),
+              '%fin%': (ex.fin|date('d/m/Y') != ex.debut|date('d/m/Y') ? ex.fin|date('d/m/Y') ~ ' ' : '') ~ ex.fin|date('H:i'),
+              '%duree%': m >= 60 ? (m // 60) ~ ' h ' ~ ('%02d'|format(m % 60)) : m ~ ' min'}) }}
+        {% elseif ex.etat == 'en-cours' %}
+          {{ 'démarrée le %jour% à %debut%'|trans({'%jour%': ex.debut|date('d/m/Y'), '%debut%': ex.debut|date('H:i')}) }}
+        {% else %}
+          {{ 'démarrée le %jour% à %debut%, sans fin enregistrée'|trans({'%jour%': ex.debut|date('d/m/Y'), '%debut%': ex.debut|date('H:i')}) }}
+        {% endif %}
+      {% endif %}
+    </div>
+    {% if sc.remplace %}<div class="text-body-secondary">{{ 'Remplace : %noms% (non exécuté)'|trans({'%noms%': sc.remplace|join(', ')}) }}</div>{% endif %}
+    {% if sc.pousse and (sc.image or sc.remplace) %}
+      <form method="post" action="{{ path('o_s_auto_update_image', {'nom': sc.nom}) }}" class="d-inline"
+        onsubmit="return confirm('{{ 'Retirer la version téléversée de %nom% et revenir à celle de l\'image ?'|trans({'%nom%': sc.nom})|e('js') }}');">
+        <input type="hidden" name="_token" value="{{ csrf_token('auto_update_' ~ sc.nom) }}">
+        <button class="btn btn-sm btn-link p-0">{{ 'Revenir à la version de l\'image'|trans }}</button>
+      </form>
+    {% elseif sc.pousse %}
+      <form method="post" action="{{ path('o_s_auto_update_image', {'nom': sc.nom}) }}" class="d-inline"
+        onsubmit="return confirm('{{ 'Supprimer le script téléversé %nom% ?'|trans({'%nom%': sc.nom})|e('js') }}');">
+        <input type="hidden" name="_token" value="{{ csrf_token('auto_update_' ~ sc.nom) }}">
+        <button class="btn btn-sm btn-link text-danger p-0">{{ 'Supprimer ce script'|trans }}</button>
+      </form>
+    {% endif %}
+  </div>
+{% endmacro %}
+{# Dépôts à mettre sur un poste et paquet cerebro-keyring / Repositories to put on a computer and cerebro-keyring package #}
+{% macro depots(o, d, trousseau, identifiant_visu) %}
+  <details class="small mt-1 cerebro-depots-poste" style="max-width: 30rem">
+    <summary>{{ 'détail'|trans }}</summary>
+    {% if d.stable is empty %}
+      <div class="text-warning-emphasis mt-1"><i class="fas fa-exclamation-circle"></i> {{ 'Nom attendu : Système_NomDeCode_Version (ex. Ubuntu_Noble_24.04).'|trans }}</div>
+    {% else %}
+      <div class="fw-semibold mt-2">{{ '1. Clé du dépôt custom'|trans }}</div>
+      {% if d.keyring %}
+        <a href="{{ path('o_s_keyring', {'id': o.id}) }}" class="btn btn-sm btn-outline-primary mt-1" download><i class="fas fa-download me-1"></i>{{ d.keyring }}</a>
+        <div class="text-body-secondary mt-1">{{ 'Sur le poste :'|trans }} <code>sudo apt install ./{{ d.keyring }}</code></div>
+        {# Téléchargement depuis le poste par /visu (certificat non vérifié : empreinte à contrôler)
+           EN: download from the computer through /visu (certificate not checked: fingerprint to check) #}
+        <div class="d-flex align-items-center gap-2 mt-2">
+          <span>{{ 'Ou directement sur le poste :'|trans }}</span>
+          <button type="button" class="btn btn-sm btn-outline-secondary ms-auto cerebro-copier" data-copier=".cerebro-commande-keyring" title="{{ 'Copier'|trans }}" aria-label="{{ 'Copier'|trans }}"><i class="far fa-copy"></i></button>
+        </div>
+        <pre class="border rounded bg-body-tertiary p-2 mt-1 mb-0 small cerebro-commande-keyring" style="white-space: pre; overflow-x: auto; max-width: 30rem">wget --no-check-certificate{% if identifiant_visu %} --user={{ identifiant_visu }} --ask-password{% endif %} -O {{ d.keyring }} "{{ app.request.schemeAndHttpHost }}/visu/keyring/latest.deb?dist={{ d.code }}"
+echo "{{ d.keyring_sha256 }}  {{ d.keyring }}" | sha256sum -c
+sudo apt install ./{{ d.keyring }}</pre>
+        <div class="text-body-secondary mt-1">{{ 'Certificat HTTPS non vérifié : la ligne sha256sum doit afficher « OK » avant l\'installation.'|trans }}</div>
+      {% else %}
+        <div class="text-warning-emphasis mt-1"><i class="fas fa-exclamation-circle"></i> {{ 'Paquet cerebro-keyring pas encore construit (page « Clés du serveur »).'|trans }}
+          <a href="{{ path('cles_index') }}">{{ 'Clés du serveur'|trans }}</a></div>
+      {% endif %}
+      <div class="fw-semibold mt-2 d-flex align-items-center gap-2">
+        {{ '2. Dépôts (/etc/apt/sources.list)'|trans }}
+        <div class="btn-group btn-group-sm ms-auto" role="group" aria-label="{{ 'Dépôt'|trans }}">
+          <button type="button" class="btn btn-outline-secondary active cerebro-branche" data-branche="stable" aria-pressed="true">stable</button>
+          <button type="button" class="btn btn-outline-secondary cerebro-branche" data-branche="testing" aria-pressed="false">testing</button>
+          <button type="button" class="btn btn-outline-secondary cerebro-branche" data-branche="cache" aria-pressed="false" title="{{ 'Par le cache apt-cacher-ng de Cerebro'|trans }}">apt-cache</button>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary cerebro-copier" title="{{ 'Copier'|trans }}" aria-label="{{ 'Copier'|trans }}"><i class="far fa-copy"></i></button>
+      </div>
+      {% for branche in ['stable', 'testing', 'cache'] %}
+        <pre class="border rounded bg-body-tertiary p-2 mt-1 mb-0 small cerebro-lignes" data-branche="{{ branche }}" style="white-space: pre; overflow-x: auto; max-width: 30rem"{{ branche != 'stable' ? ' hidden' }}>{{ d[branche]|join("\n") }}</pre>
+      {% endfor %}
+      <div class="text-body-secondary mt-1 cerebro-note-cache" hidden><i class="fas fa-info-circle me-1"></i>{{ 'apt-cache : archive publique complète par le cache de Cerebro, avec toutes les mises à jour dès leur parution (sans le tri stable / testing). La ligne custom reste celle du dépôt stable.'|trans }}</div>
+      <div class="text-body-secondary mt-1">{{ 'Puis :'|trans }} <code>sudo apt update</code>. {{ 'La ligne custom n\'est validée qu\'avec la clé installée (%trousseau%). En multi-site, cerebro-cli choisit ensuite le dépôt du site du poste.'|trans({'%trousseau%': trousseau}) }}</div>
+    {% endif %}
+  </details>
+{% endmacro %}
+{% block title %}CEREBRO: {{ 'liste des systèmes pris en charge'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Liste des systèmes pris en charge'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('o_s_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+{% endblock %}
+{% block table %}
+{% for type, messages in app.flashes(['success', 'info', 'warning', 'danger']) %}
+  {% for message in messages %}
+    <div class="alert alert-{{ type }} alert-dismissible">
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-hidden="true"></button>
+      {{ message|nl2br }}
+    </div>
+  {% endfor %}
+{% endfor %}
+{# Suppressions de distributions : en cours (page rafraîchie toutes les 10 s) ou terminées dans les dernières 24 h #}
+{% for r in removals %}
+  {% if r.running %}
+    <div class="alert alert-info">
+      <i class="fas fa-sync-alt fa-spin"></i>
+      <strong>{{ 'Suppression de %system% en cours'|trans({'%system%': r.system}) }}</strong> {{ 'depuis %minutes% min (cache apt-cacher-ng, dépôts testing/stable, dépôts custom)… La page se rafraîchit automatiquement.'|trans({'%minutes%': r.minutes}) }}
+      {% if r.minutes >= 120 %}<br><span class="text-danger">{{ 'Durée inhabituelle : vérifier le journal %log%'|trans({'%log%': r.log}) }}</span>{% endif %}
+    </div>
+  {% elseif r.ok %}
+    <div class="alert alert-success">
+      {{ _self.ack(r) }}
+      <i class="fas fa-check"></i> {{ 'Suppression de %system% terminée le %end% : %summary%.'|trans({'%system%': '<strong>' ~ r.system|e ~ '</strong>', '%end%': r.end|date('d/m/Y H:i'), '%summary%': r.summary|e})|raw }}
+    </div>
+  {% else %}
+    <div class="alert alert-danger">
+      {{ _self.ack(r) }}
+      <i class="fas fa-exclamation-triangle"></i> {{ (r.stale ? 'Suppression de %system% interrompue le %end% : %summary%' : 'Échec de la suppression de %system% le %end% : %summary%')|trans({'%system%': '<strong>' ~ r.system|e ~ '</strong>', '%end%': r.end|date('d/m/Y H:i'), '%summary%': r.summary|e})|raw }}
+      {% if r.log %}{{ '(journal : %log%)'|trans({'%log%': r.log}) }}{% endif %}
+    </div>
+  {% endif %}
+{% endfor %}
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+                <th>{{ 'Système'|trans }}</th>
+                <th>{{ 'Préparation (dossiers, dépôts, cache)'|trans }}</th>
+                <th>{{ 'Scripts auto-update'|trans }}</th>
+                <th>{{ 'Paquets à supprimer'|trans }}</th>
+                <th>{{ 'Actions'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for o in os %}
+            <tr>
+                <td>
+                  {{ o.System }}
+                  {{ _self.depots(o, depots_poste[o.id] ?? {}, trousseau, identifiant_visu) }}
+                </td>
+                <td class="small">
+                  {% set pr = preparations[o.System] ?? null %}
+                  {# État à gauche, bouton à droite sur la même ligne / Status on the left, button on the right #}
+                  <div class="d-flex align-items-start gap-2">
+                  <div class="me-auto">
+                  {% if pr is null %}
+                    <span class="text-body-secondary">{{ 'jamais vérifiée'|trans }}</span>
+                  {% elseif pr.running %}
+                    <i class="fas fa-sync-alt fa-spin"></i> {{ 'vérification en cours…'|trans }}
+                  {% else %}
+                    {% set ko = pr.checks|filter(c => not c.ok) %}
+                    {% if pr.ok %}<span class="badge text-bg-success"><i class="fas fa-check"></i> {{ 'prête'|trans }}</span>
+                    {% else %}<span class="badge text-bg-danger"><i class="fas fa-exclamation-triangle"></i> {{ '%n% problème(s)'|trans({'%n%': ko|length}) }}</span>{% endif %}
+                    <span class="text-body-secondary">{{ pr.end|date('d/m/Y H:i') }}</span>
+                    <details class="mt-1"><summary>{{ 'détail'|trans }}</summary>
+                      <ul class="mb-0 ps-3">{% for c in pr.checks %}<li class="{{ c.ok ? '' : 'text-danger' }}"><i class="fas {{ c.ok ? 'fa-check text-success' : 'fa-times' }}"></i> {{ c.texte }}</li>{% endfor %}</ul>
+                    </details>
+                  {% endif %}
+                  </div>
+                  {% if not (pr.running ?? false) %}
+                  <form method="post" action="{{ path('o_s_preparer', {'id': o.id}) }}" class="flex-shrink-0"
+                    onsubmit="return confirm('{{ 'Vérifier et compléter %system% (dossiers, dépôts custom, cache apt-cacher-ng, cerebro-keyring) ?'|trans({'%system%': o.System})|e('js') }}');">
+                    <input type="hidden" name="_token" value="{{ csrf_token('preparer' ~ o.id) }}">
+                    <button class="btn btn-sm btn-outline-secondary text-nowrap"><i class="fas fa-stethoscope me-1"></i>{{ 'Vérifier / compléter'|trans }}</button>
+                  </form>
+                  {% endif %}
+                  </div>
+                </td>
+                <td>
+                  {% for sc in scripts[o.System] ?? [] %}
+                    {{ _self.script(sc, jour_defaut, heure_defaut) }}
+                  {% else %}
+                    <div class="small text-warning-emphasis"><i class="fas fa-exclamation-circle"></i> {{ 'Aucun script auto-update pour cette distribution.'|trans }}</div>
+                  {% endfor %}
+                  <details class="small mt-1">
+                    <summary>{{ 'Téléverser un script auto-update'|trans }}</summary>
+                    <form method="post" action="{{ path('o_s_auto_update_upload', {'id': o.id}) }}" enctype="multipart/form-data" class="border rounded p-2 mt-1"
+                      onsubmit="return confirm('{{ 'Téléverser ce script pour %system% ? Il remplace le script actuel de cette distribution (un seul par distribution).'|trans({'%system%': o.System})|e('js') }}');">
+                      <input type="hidden" name="_token" value="{{ csrf_token('auto_update' ~ o.id) }}">
+                      <input type="file" name="script" accept=".sh,text/x-shellscript" class="form-control form-control-sm mb-1" required>
+                      <div class="d-flex flex-wrap gap-1 align-items-center">
+                        <div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="actif" value="1" id="actif-new-{{ o.id }}" checked>
+                          <label class="form-check-label" for="actif-new-{{ o.id }}">{{ 'exécuter chaque'|trans }}</label></div>
+                        {{ _self.choix_jour(jour_defaut) }}
+                        <span>{{ 'à'|trans }}</span>
+                        <input type="time" name="heure" class="form-control form-control-sm" style="width: 6.5rem" value="{{ heure_defaut }}">
+                        <button class="btn btn-sm btn-primary"><i class="fas fa-upload me-1"></i>{{ 'Téléverser'|trans }}</button>
+                      </div>
+                      <div class="text-body-secondary mt-1">{{ 'Le script doit viser cette distribution (ligne dists="%system%"). Contrôles : syntaxe bash, fins de ligne Unix, 2 Mo au plus.'|trans({'%system%': o.System}) }}</div>
+                    </form>
+                  </details>
+                </td>
+                <td class="small cerebro-paquets-supprimer">
+                  {% set paquets = o.paquetsSupprimer %}
+                  {% set conflits = conflits_paquets[o.id] ?? {} %}
+                  {% if paquets is empty %}
+                    <div class="text-body-secondary">{{ 'Aucun'|trans }}</div>
+                  {% else %}
+                    {# Liste au survol du badge / List shown on badge hover #}
+                    <span class="badge text-bg-primary cerebro-bulle" tabindex="0" title="{{ paquets|join(', ') }}">{{ '%n% paquet(s)'|trans({'%n%': paquets|length}) }}</span>
+                    {% if conflits is not empty %}
+                      <span class="badge text-bg-warning cerebro-bulle" tabindex="0" title="{% for p, progs in conflits %}{{ '%paquet% : gardé pour les utilisateurs de %programmes%'|trans({'%paquet%': p, '%programmes%': progs|join(', ')}) }}{{ not loop.last ? "\n" }}{% endfor %}"><i class="fas fa-exclamation-triangle"></i> {{ '%n% conflit(s)'|trans({'%n%': conflits|length}) }}</span>
+                    {% endif %}
+                  {% endif %}
+                  <button type="button" class="btn btn-sm btn-outline-primary mt-1 d-block" data-bs-toggle="modal" data-bs-target="#paquets-supprimer-{{ o.id }}">
+                    <i class="fas {{ paquets is empty ? 'fa-plus' : 'fa-edit' }} me-1"></i>{{ paquets is empty ? 'Ajouter'|trans : 'Modifier'|trans }}
+                  </button>
+                  <div class="modal fade" id="paquets-supprimer-{{ o.id }}" tabindex="-1" aria-labelledby="paquets-supprimer-titre-{{ o.id }}" aria-hidden="true">
+                    <div class="modal-dialog">
+                      <form method="post" action="{{ path('o_s_paquets_supprimer', {'id': o.id}) }}" class="modal-content cerebro-form-paquets">
+                        <input type="hidden" name="_token" value="{{ csrf_token('paquets_supprimer' ~ o.id) }}">
+                        <div class="modal-header">
+                          <h5 class="modal-title" id="paquets-supprimer-titre-{{ o.id }}">{{ 'Paquets à supprimer : %system%'|trans({'%system%': o.System}) }}</h5>
+                          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ 'Fermer'|trans }}"></button>
+                        </div>
+                        <div class="modal-body">
+                          <p class="text-body-secondary mb-2">{{ 'Un paquet par ligne. Supprimés à l\'ouverture de session s\'ils sont installés sur le poste (apt remove).'|trans }}</p>
+                          <textarea name="paquets" rows="6" class="form-control font-monospace" spellcheck="false" autocapitalize="off" placeholder="thunderbird">{{ paquets|join("\n") }}</textarea>
+                          <div class="invalid-feedback cerebro-paquets-erreur"></div>
+                          {% for p, progs in conflits %}
+                            <div class="alert alert-warning py-2 px-3 mt-2 mb-0"><i class="fas fa-exclamation-triangle me-1"></i>{{ '%paquet% est installé par le programme %programmes% : il sera gardé sur les postes de ses utilisateurs.'|trans({'%paquet%': p, '%programmes%': '« ' ~ progs|join(' », « ') ~ ' »'}) }}</div>
+                          {% endfor %}
+                          <p class="text-body-secondary small mt-2 mb-0"><i class="fas fa-shield-alt me-1"></i>{{ 'Jamais supprimés : cerebro-cli, paquets essentiels, méta-paquets du bureau. La suppression s\'arrête si elle les emporterait.'|trans }}</p>
+                        </div>
+                        <div class="modal-footer">
+                          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ 'Annuler'|trans }}</button>
+                          <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>{{ 'Enregistrer'|trans }}</button>
+                        </div>
+                      </form>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                    {% if removals|filter(r => r.running)|length > 0 %}
+                      <div align="center"><small class="badge text-bg-info"><i class="far fa-clock"></i> {{ 'Une action est en cours…'|trans }}</small></div>
+                    {% else %}
+                      {{ include('os/_delete_form.html.twig') }}
+                    {% endif %}
+                </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="5">{{ 'Pas de donnée trouvée'|trans }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% if scripts_orphelins %}
+  <div class="card card-outline card-secondary mt-3">
+    <div class="card-header"><h3 class="card-title">{{ 'Scripts auto-update sans distribution connue'|trans }}</h3></div>
+    <div class="card-body">
+      <p class="small text-body-secondary">{{ 'Leur ligne dists="…" ne correspond à aucune distribution de la liste (ou est absente).'|trans }}</p>
+      {% for sc in scripts_orphelins %}{{ _self.script(sc, jour_defaut, heure_defaut) }}{% endfor %}
+    </div>
+  </div>
+{% endif %}
+{{ include('_wait_overlay.html.twig') }}
+<script>
+// Paquets à supprimer : même contrôle que le serveur avant l'envoi (ligne fautive affichée dans la fenêtre)
+// EN: packages to remove: same check as the server before sending (faulty line shown in the window)
+document.querySelectorAll('.cerebro-paquets-supprimer .modal').forEach(function (m) { document.body.appendChild(m); });
+// Bootstrap est chargé en bas de page : bulles créées une fois la page prête / Bootstrap loads at the bottom: tooltips created once ready
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('.cerebro-paquets-supprimer .cerebro-bulle').forEach(function (b) {
+    if (window.bootstrap && bootstrap.Tooltip) { new bootstrap.Tooltip(b, { customClass: 'cerebro-bulle-paquets' }); }
+  });
+});
+document.querySelectorAll('.cerebro-form-paquets').forEach(function (form) {
+  var champ = form.querySelector('textarea[name="paquets"]');
+  var erreur = form.querySelector('.cerebro-paquets-erreur');
+  var motif = /^[a-z0-9][a-z0-9+.\-]+(:[a-z0-9]+)?$/;
+  var proteges = ['cerebro-cli', 'cerebro-keyring'];
+  champ.addEventListener('input', function () { champ.classList.remove('is-invalid'); });
+  form.addEventListener('submit', function (e) {
+    var noms = champ.value.toLowerCase().split(/[\s,;]+/).filter(Boolean);
+    var invalides = noms.filter(function (n) { return !motif.test(n); });
+    var interdits = noms.filter(function (n) { return proteges.indexOf(n.split(':')[0]) !== -1; });
+    if (invalides.length || interdits.length) {
+      e.preventDefault();
+      erreur.textContent = invalides.length
+        ? {{ 'Nom de paquet invalide : %noms%. Un paquet par ligne, en minuscules, sans joker.'|trans|json_encode|raw }}.replace('%noms%', invalides.join(', '))
+        : {{ '%noms% ne peut pas être supprimé (gestion du poste par Cerebro).'|trans|json_encode|raw }}.replace('%noms%', interdits.join(', '));
+      champ.classList.add('is-invalid');
+    }
+  });
+});
+</script>
+{% endblock %}
+
+{% block javascripts %}
+  {{ parent() }}
+  <script>
+  // Détail des dépôts : bascule stable / testing et copie des lignes / Repositories detail: stable / testing switch and copy
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('.cerebro-depots-poste .cerebro-branche');
+    if (b) {
+      var bloc = b.closest('.cerebro-depots-poste');
+      bloc.querySelectorAll('.cerebro-branche').forEach(function (x) { var on = x === b; x.classList.toggle('active', on); x.setAttribute('aria-pressed', on); });
+      bloc.querySelectorAll('.cerebro-lignes').forEach(function (l) { l.hidden = l.dataset.branche !== b.dataset.branche; });
+      bloc.querySelectorAll('.cerebro-note-cache').forEach(function (n) { n.hidden = b.dataset.branche !== 'cache'; });
+      return;
+    }
+    var c = e.target.closest('.cerebro-depots-poste .cerebro-copier');
+    if (c) {
+      var bloc = c.closest('.cerebro-depots-poste');
+      var texte = bloc.querySelector(c.dataset.copier || 'pre.cerebro-lignes:not([hidden])').textContent;
+      var fait = function () { var i = c.querySelector('i'); i.className = 'fas fa-check text-success'; setTimeout(function () { i.className = 'far fa-copy'; }, 1500); };
+      if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(texte).then(fait); }
+      else { var t = document.createElement('textarea'); t.value = texte; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); fait(); }
+    }
+  });
+  </script>
+{% endblock %}

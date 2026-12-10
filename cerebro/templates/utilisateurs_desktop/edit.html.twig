@@ -1,0 +1,32 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Édition attribution configurations de bureau'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Édition attribution configurations de bureau de l\'utilisateur :'|trans }}<br>
+{{ utilisateurs_desktop.Utilisateur.Login }} -  ( {{ utilisateurs_desktop.Utilisateur.Nom }} )
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('app_utilisateurs_desktop_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+<h5>{{ 'Configurations héritées :'|trans }} </h5>
+{% for utilisateurgroupe in utilisateurs_desktop.Utilisateur.Service %}
+  {% if utilisateurgroupe.Nom == "EnAttente" %}
+  {% else %}
+    <p>
+    {{ 'Groupe : %nom%'|trans({'%nom%': utilisateurgroupe.Nom}) }} <BR>
+    {% for gDesktop in utilisateurgroupe.desktopConfs %}
+    &nbsp;&nbsp;&nbsp;&nbsp;- {{ gDesktop.Name }} : {{ gDesktop.Fieldvalue }}<BR>
+    {% endfor %}
+    </p>
+  {% endif %}
+{% endfor %}
+    {{ include('utilisateurs_desktop/_form.html.twig', {'button_label': 'Mettre à jour'}) }}
+    {{ include('utilisateurs_desktop/_delete_form.html.twig') }}
+{% endblock %}

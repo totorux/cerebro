@@ -1,0 +1,77 @@
+{% extends 'base.html.twig' %}
+{% import 'cles/_macros.html.twig' as m %}
+
+{% block title %}CEREBRO : {{ 'Postes et cerebro-keyring'|trans }}{% endblock %}
+
+{% block titre_barre %}
+<h1 class="m-0">{{ 'Postes et cerebro-keyring'|trans }}</h1>
+<span class="text-body-secondary ms-2 text-truncate">{{ 'Versions signalées par les postes (cerebro-cli 86 et plus)'|trans }}</span>
+{% endblock %}
+
+{% block body %}
+{% set p = etat.package ?? null %}
+{% set actif = etat.https.active.sha256 ?? null %}
+<style>
+  .cles-postes td, .cles-postes th { font-size: .85rem; vertical-align: middle; }
+  .cles-postes .cles-empreinte { font-size: .78rem; }
+</style>
+<div class="mb-3 d-flex flex-wrap gap-2 align-items-center">
+  <a href="{{ path('cles_index') }}" class="btn btn-sm btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i>{{ 'Clés et certificats du serveur'|trans }}</a>
+</div>
+
+<div class="card card-outline card-primary">
+  <div class="card-body">
+    {{ m.adoption(adoption) }}
+    <div class="small text-body-secondary">
+      {{ 'Parc actif : ordinateurs ayant contacté Cerebro ou signalé leur version dans les %jours% derniers jours.'|trans({'%jours%': adoption.jours}) }}
+      {% if adoption.inactifs %}{{ '%n% ordinateur(s) inactif(s) ignoré(s).'|trans({'%n%': adoption.inactifs}) }}{% endif %}
+    </div>
+  </div>
+</div>
+
+{% if adoption.retard %}
+<div class="card card-outline card-warning">
+  <div class="card-header"><h3 class="card-title">{{ 'Postes à mettre à jour (%n%)'|trans({'%n%': adoption.retard|length}) }}</h3></div>
+  <div class="card-body p-0">
+    {% set raisons = {'sans-signalement': 'aucun signalement (cerebro-cli trop ancien ou poste pas encore passé)'|trans, 'paquet-absent': 'cerebro-keyring non installé'|trans, 'ancienne-version': 'ancienne version de cerebro-keyring'|trans} %}
+    <table class="table table-sm table-striped mb-0 cles-postes">
+      <thead><tr><th>{{ 'Poste'|trans }}</th><th>{{ 'Situation'|trans }}</th><th>cerebro-keyring</th><th>cerebro-cli</th><th>{{ 'Dernier signalement'|trans }}</th></tr></thead>
+      <tbody>
+      {% for r in adoption.retard %}
+        <tr><td>{{ r.nom }}</td><td>{{ raisons[r.raison] ?? r.raison }}</td><td>{{ r.version ?? '—' }}</td><td>{{ r.cli ?? '—' }}</td><td>{{ r.date ? r.date|date('d/m/Y H:i') : '—' }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="card card-outline card-secondary">
+  <div class="card-header"><h3 class="card-title">{{ 'Signalements des postes'|trans }}</h3></div>
+  <div class="card-body p-0">
+    <table class="table table-sm table-striped mb-0 cles-postes">
+      <thead><tr>
+        <th>{{ 'Poste'|trans }}</th><th>cerebro-keyring</th><th>cerebro-cli</th><th>{{ 'Confiance HTTPS'|trans }}</th>
+        <th>{{ 'Ligne custom'|trans }}</th><th>{{ 'Certificat vu'|trans }}</th><th>{{ 'Clés GPG'|trans }}</th><th>{{ 'Date'|trans }}</th><th>IP</th>
+      </tr></thead>
+      <tbody>
+      {% for r in rapports %}
+        <tr>
+          <td>{{ r.nom }}</td>
+          <td>{% if r.version is null %}<span class="badge text-bg-secondary">{{ 'absent'|trans }}</span>{% else %}<span class="badge text-bg-{{ p and r.version == p.version ~ '' ? 'success' : 'warning' }}">{{ r.version }}</span>{% endif %}</td>
+          <td>{{ r.cliVersion ?? '—' }}</td>
+          <td>{{ {keyring: 'cerebro-keyring'|trans, legacy: 'ancien fichier'|trans}[r.confiance] ?? (r.confiance ?? '—') }}</td>
+          <td>{{ {signed: 'signed-by'|trans, plain: 'sans signed-by'|trans}[r.sources] ?? (r.sources ?? '—') }}</td>
+          <td>{% if r.httpsVu %}{{ m.empreinte(r.httpsVu) }} {% if actif %}{% if r.httpsVu == actif|replace({':': ''}) %}<i class="fas fa-check text-success"></i>{% else %}<i class="fas fa-exclamation-triangle text-warning" title="{{ 'différent du certificat actif'|trans }}"></i>{% endif %}{% endif %}{% else %}—{% endif %}</td>
+          <td>{% for f in r.gpgListe %}{{ m.empreinte(f) }} {% else %}—{% endfor %}</td>
+          <td class="text-nowrap">{{ r.date|date('d/m/Y H:i') }}</td>
+          <td>{{ r.ip }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="9" class="text-body-secondary p-2">{{ 'Aucun poste n\'a encore signalé sa version (cerebro-cli 86 et plus).'|trans }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

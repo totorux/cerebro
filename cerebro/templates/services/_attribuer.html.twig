@@ -1,0 +1,54 @@
+{# Bouton « Attribuer » et fenêtre à double liste de la page d'un groupe : utilisateurs, partages ou applications
+   EN: "Assign" button and dual-list window of a group page: users, shares or applications
+   Paramètres : type (utilisateurs|partages|applications), elements (tous), droit (clé de droits) #}
+{% if is_granted('OUTIL_MODIFICATION', 'global.services') and is_granted('OUTIL_MODIFICATION', droit) %}
+  {% set titres = {
+    utilisateurs: 'Utilisateurs du groupe %groupe%'|trans({'%groupe%': service.Nom}),
+    partages: 'Partages du groupe %groupe%'|trans({'%groupe%': service.Nom}),
+    applications: 'Applications du groupe %groupe%'|trans({'%groupe%': service.Nom})
+  } %}
+  {% set aides = {
+    utilisateurs: 'Un utilisateur peut être dans plusieurs groupes : l\'ajouter ne le retire pas de ses autres groupes, le retirer ne l\'enlève que de celui-ci.'|trans,
+    partages: 'Un partage n\'appartient qu\'à un groupe : l\'ajouter le retire de son groupe actuel ; le retirer le laisse sans groupe.'|trans,
+    applications: 'Une application peut être dans plusieurs groupes : l\'ajouter ne la retire pas des autres, la retirer ne l\'enlève que de celui-ci.'|trans
+  } %}
+  <button type="button" class="btn btn-sm btn-outline-primary ms-2" data-bs-toggle="modal" data-bs-target="#attribuer-{{ type }}">
+    <i class="fas fa-exchange-alt me-1"></i>{{ 'Attribuer'|trans }}
+  </button>
+  <div class="modal fade cerebro-attribuer-groupe" id="attribuer-{{ type }}" tabindex="-1" aria-labelledby="attribuer-{{ type }}-titre" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+      <form method="post" action="{{ path('services_attribuer', {'id': service.id, 'type': type}) }}" class="modal-content">
+        <input type="hidden" name="_token" value="{{ csrf_token('attribuer_' ~ type ~ service.id) }}">
+        <div class="modal-header">
+          <h5 class="modal-title" id="attribuer-{{ type }}-titre">{{ titres[type] }}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ 'Fermer'|trans }}"></button>
+        </div>
+        <div class="modal-body">
+          <select name="ids[]" multiple class="cerebro-attribuer-groupe-liste">
+            {% for e in elements %}
+              {% if type == 'utilisateurs' %}
+                {% set dans = service in e.Service %}
+                {% set autres = e.Service|filter(g => g.id != service.id)|map(g => g.Nom) %}
+                {% set nom = e.Nom ~ (e.Login ? ' (' ~ e.Login ~ ')' : '') %}
+              {% elseif type == 'applications' %}
+                {% set dans = service in e.IdServices %}
+                {% set autres = e.IdServices|filter(g => g.id != service.id)|map(g => g.Nom) %}
+                {% set nom = e.Nom %}
+              {% else %}
+                {% set dans = e.IdService and e.IdService.id == service.id %}
+                {% set autres = e.IdService and not dans ? [e.IdService.Nom] : [] %}
+                {% set nom = '%nompartage% sur %nomserveur%'|trans({'%nompartage%': e.NomPartage, '%nomserveur%': e.Serveur ? e.Serveur.NomServeur : '?'}) %}
+              {% endif %}
+              <option value="{{ e.id }}"{{ dans ? ' selected' }}>{{ nom }}{% if not dans and autres is not empty %} [{{ autres|join(', ') }}]{% endif %}</option>
+            {% endfor %}
+          </select>
+          <p class="text-body-secondary small mt-2 mb-0"><i class="fas fa-info-circle me-1"></i>{{ aides[type] }}</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ 'Annuler'|trans }}</button>
+          <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>{{ 'Enregistrer'|trans }}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endif %}

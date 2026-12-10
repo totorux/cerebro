@@ -1,0 +1,201 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Édition service %nom%'|trans({'%nom%': service.Nom}) }}{% endblock %}
+{% block titre_table %}
+{{ 'Édition service : %nom%'|trans({'%nom%': service.Nom}) }}
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('services_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+    {{ include('services/_form.html.twig', {'button_label': 'Mettre à jour'}) }}
+    {{ include('services/_delete_form.html.twig') }}
+    <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+    <thead>
+        <tr>
+            <th style="width:70%">
+              <a href="{{ path('utilisateurs_index') }}" class="btn btn-info btn-icon-split">
+               <span class="icon text-white-50">
+                <i class="fas fa-list-alt"></i>
+               </span>
+              </a>
+              <a href="{{ path('utilisateurs_new') }}" class="btn btn-warning btn-icon-split">
+               <span class="icon text-white-50">
+                <i class="fas fa-plus-square"></i>
+               </span>
+              </a>
+              {{ 'Utilisateurs'|trans }}
+              {{ include('services/_attribuer.html.twig', {type: 'utilisateurs', elements: tous_utilisateurs, droit: 'global.services'}) }}</th>
+            <th>{{ 'Actions'|trans }}</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for utils in service.utilisateurs %}
+        <tr>
+            <td>{{ utils.Nom }}</td>
+            <td>
+            <div align="center">
+              <a href="{{ path('utilisateurs_edit', {'id': utils.id}) }}" class="btn btn-primary btn-icon-split btn-sm">
+               <span class="icon text-white-50">
+                <i class="fas fa-edit"></i>
+               </span>
+             </a>
+             </div>
+            </td>
+        </tr>
+    {% else %}
+        <tr>
+            <td colspan="1">{{ 'Pas de donnée trouvée'|trans }}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+    </table>
+    <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+    <thead>
+        <tr>
+            <th style="width:70%">
+              <a href="{{ path('partages_index') }}" class="btn btn-info btn-icon-split">
+               <span class="icon text-white-50">
+                <i class="fas fa-list-alt"></i>
+               </span>
+              </a>
+              <a href="{{ path('partages_new') }}" class="btn btn-warning btn-icon-split">
+               <span class="icon text-white-50">
+                <i class="fas fa-plus-square"></i>
+               </span>
+              </a>
+              {{ 'Partages'|trans }}
+              {{ include('services/_attribuer.html.twig', {type: 'partages', elements: tous_partages, droit: 'partages.attribution'}) }}</th>
+            <th>{{ 'Actions'|trans }}</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for partage in service.partages %}
+        <tr>
+            <td>{{ '%nompartage% sur %nomserveur%'|trans({'%nompartage%': partage.NomPartage, '%nomserveur%': partage.Serveur.NomServeur}) }}</td>
+            <td>
+              <div align="center">
+                <a href="{{ path('partages_edit', {'id': partage.id}) }}" class="btn btn-primary btn-icon-split btn-sm">
+                 <span class="icon text-white-50">
+                  <i class="fas fa-edit"></i>
+                 </span>
+               </a>
+               </div>
+            </td>
+        </tr>
+    {% else %}
+        <tr>
+            <td colspan="1">{{ 'Pas de donnée trouvée'|trans }}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+    </table>
+    <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+    <thead>
+        <tr>
+            <th style="width:70%">
+              <a href="{{ path('applications_index') }}" class="btn btn-info btn-icon-split">
+               <span class="icon text-white-50">
+                <i class="fas fa-list-alt"></i>
+               </span>
+              </a>
+              <a href="{{ path('applications_new') }}" class="btn btn-warning btn-icon-split">
+               <span class="icon text-white-50">
+                <i class="fas fa-plus-square"></i>
+               </span>
+              </a>
+              {{ 'Applications'|trans }}
+              {{ include('services/_attribuer.html.twig', {type: 'applications', elements: toutes_applications, droit: 'applications.attribution'}) }}
+            </th>
+            <th>{{ 'Actions'|trans }}</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for app in service.applications %}
+        <tr>
+            <td>{{ app.Nom }}</td>
+            <td>
+              <div align="center">
+                <a href="{{ path('applications_edit', {'id': app.id}) }}" class="btn btn-primary btn-icon-split btn-sm">
+                 <span class="icon text-white-50">
+                  <i class="fas fa-edit"></i>
+                 </span>
+               </a>
+             </div>
+            </td>
+        </tr>
+    {% else %}
+        <tr>
+            <td colspan="1">{{ 'Pas de donnée trouvée'|trans }}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+    </table>
+    {# Configurations du poste : seulement si la section « Bureau » est affichée dans le menu
+       (non masquée sur la page « Statut de Cerebro » et réglages consultables avec les droits du compte)
+       EN: desktop configurations: only when the "Desktop" menu section is shown #}
+    {% if 'bureau' not in menus_masques() and is_granted('OUTIL_LECTURE', outil_route('app_desktop_conf_index') ?? 'bureau') %}
+    <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+    <thead>
+        <tr>
+            <th style="width:70%">
+              <a href="{{ path('app_desktop_conf_index') }}" class="btn btn-info btn-icon-split">
+               <span class="icon text-white-50">
+                <i class="fas fa-list-alt"></i>
+               </span>
+              </a>
+              <a href="{{ path('app_desktop_conf_new') }}" class="btn btn-warning btn-icon-split">
+               <span class="icon text-white-50">
+                <i class="fas fa-plus-square"></i>
+               </span>
+              </a>
+              {{ 'Configurations du poste'|trans }}
+            </th>
+            <th>{{ 'Actions'|trans }}</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for dsk in service.desktopConfs %}
+        <tr>
+            <td>{{ dsk.Name }} - {{ dsk.Fieldvalue }}</td>
+            <td>
+              <div align="center">
+               <a href="{{ path('app_desktop_conf_edit', {'id': dsk.id}) }}" class="btn btn-primary btn-icon-split btn-sm">
+                <span class="icon text-white-50">
+                 <i class="fas fa-edit"></i>
+                </span>
+              </a>
+              </div>
+            </td>
+        </tr>
+    {% else %}
+        <tr>
+            <td colspan="1">{{ 'Pas de donnée trouvée'|trans }}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+    </table>
+    {% endif %}
+{% endblock %}
+
+{% block javascripts %}
+  {{ parent() }}
+  <script>
+  // Fenêtres sorties du tableau, puis listes à double colonne / Windows moved out of the table, then dual lists
+  document.querySelectorAll('.cerebro-attribuer-groupe').forEach(function (m) { document.body.appendChild(m); });
+  Cerebro.dualListbox('.cerebro-attribuer-groupe-liste');
+  if (window.jQuery && jQuery.fn.bootstrapDualListbox) {
+    // Une liste à la fois : un appel de méthode ne se chaîne pas sur plusieurs listes / One list at a time
+    jQuery('.cerebro-attribuer-groupe-liste').each(function () {
+      jQuery(this).bootstrapDualListbox('setNonSelectedListLabel', {{ 'Autres (cliquer pour ajouter)'|trans|json_encode|raw }});
+      jQuery(this).bootstrapDualListbox('setSelectedListLabel', {{ 'Dans ce groupe (cliquer pour retirer)'|trans|json_encode|raw }});
+    });
+  }
+  </script>
+{% endblock %}

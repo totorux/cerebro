@@ -1,0 +1,55 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}{{ 'Gestion des réglages des bureaux'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Gestion des réglages des bureaux'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('app_desktop_conf_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+{% endblock %}
+{% block table %}
+    <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+                <th>{{ 'Nom'|trans }}</th>
+                <th>{{ 'Os'|trans }}</th>
+                <th>{{ 'Groupe'|trans }}</th>
+                <th>{{ 'Actions'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for desktop_conf in desktop_confs %}
+            <tr>
+                <td>{{ desktop_conf.Name }} -
+                {% if assetExists( asset('desktop/' ~ desktop_conf.Script) ) %}
+                  <a href="{{ asset('desktop/' ~ desktop_conf.Script) }}">{{desktop_conf.Script}}</a>
+                {% else %}
+                  {{ 'Non présent !'|trans }}
+                {% endif %}</td>
+                <td>{{ desktop_conf.Os.System }}</td>
+                <td>
+                  {% for service in desktop_conf.Groupe %}
+                    {{ service.nom }}
+                  {% endfor %}
+                <td>
+                    <div align="center">
+                     <a href="{{ path('app_desktop_conf_edit', {'id': desktop_conf.id}) }}" class="btn btn-primary btn-icon-split btn-sm">
+                      <span class="icon text-white-50">
+                       <i class="fas fa-edit"></i>
+                      </span>
+                    </a>
+                    </div>
+                </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="6">{{ 'Pas de donnée trouvée'|trans }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

@@ -1,0 +1,9 @@
+<form method="post" action="{{ path('ipsite_delete', {'id': ipsite.id}) }}" onsubmit="return confirm('{{ 'Êtes-vous sûr de vouloir supprimer ce site ?'|trans|e('js') }}');">
+    <input type="hidden" name="_method" value="DELETE">
+    <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ ipsite.id) }}">
+    <button class="btn btn-danger btn-icon-split">
+      <span class="icon text-white-50">
+          <i class="fas fa-trash-alt"></i>
+      </span>
+    </button>
+</form>

@@ -1,0 +1,45 @@
+security:
+    # Comptes locaux : algorithme choisi par Symfony (bcrypt ou argon2), mis à niveau automatiquement
+    password_hashers:
+        App\Entity\Compte: 'auto'
+
+    providers:
+        # Comptes Cerebro (locaux et AD). Les comptes AD sont créés à leur première connexion
+        # par App\Security\CerebroAuthenticator, qui applique CEREBRO_AUTH_MODE (ldap, local, mixte).
+        comptes:
+            entity:
+                class: App\Entity\Compte
+                property: identifiant
+
+    firewalls:
+        # Fichiers statiques sans sécurité. Le profiler (/_profiler, mode dev) reste derrière
+        # la connexion : il affiche les variables d'environnement, mots de passe compris.
+        dev:
+            pattern: ^/(assets|css|js)/
+            security: false
+        main:
+            lazy: true
+            provider: comptes
+            custom_authenticators:
+                - App\Security\CerebroAuthenticator
+            logout:
+                path: app_logout
+                target: login
+
+    # Seule la PREMIÈRE règle qui correspond s'applique
+    access_control:
+        # Pages publiques (appelées par les postes, scripts et liens de partage)
+        - { path: ^/login, roles: PUBLIC_ACCESS }
+        - { path: ^/logout, roles: PUBLIC_ACCESS }
+        - { path: ^/langue/, roles: PUBLIC_ACCESS }   # choix de la langue (aussi sur la page de connexion)
+        - { path: ^/ppd, roles: PUBLIC_ACCESS }
+        - { path: ^/ovpn, roles: PUBLIC_ACCESS }
+        - { path: ^/visu, roles: PUBLIC_ACCESS }      # protégé par Apache (htpasswd)
+        - { path: ^/upload, roles: PUBLIC_ACCESS }
+        - { path: ^/partage/wg/, roles: PUBLIC_ACCESS }
+        # Mode dev : barre de débogage visible aussi sur la page de connexion
+        # (le profiler complet, /_profiler, reste réservé aux administrateurs connectés)
+        - { path: ^/_wdt/, roles: PUBLIC_ACCESS }
+        # Tout le reste : administrateurs connectés
+        # (avant : les pages hors /admin, dont /fincance/non/ad, étaient accessibles sans connexion)
+        - { path: ^/, roles: ROLE_USER }

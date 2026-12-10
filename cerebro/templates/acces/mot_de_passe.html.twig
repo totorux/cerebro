@@ -1,0 +1,21 @@
+{% extends 'base.html.twig' %}
+
+{% block titre_barre %}<h1 class="m-0">{{ 'Changer mon mot de passe'|trans }}</h1>{% endblock %}
+
+{% block title %}CEREBRO : {{ 'mon mot de passe'|trans }}{% endblock %}
+
+{% block body %}
+<div class="card card-outline card-primary shadow-sm" style="max-width: 520px">
+  <div class="card-header d-lg-none">
+    <h3 class="card-title fw-bold text-primary mb-0">{{ 'Changer mon mot de passe'|trans }}</h3>
+  </div>
+  <div class="card-body">
+    {{ form_start(form) }}
+      {{ form_row(form.actuel) }}
+      {{ form_row(form.nouveau.first) }}
+      {{ form_row(form.nouveau.second) }}
+      <button class="btn btn-success"><i class="fas fa-save me-1"></i>{{ 'Enregistrer'|trans }}</button>
+    {{ form_end(form) }}
+  </div>
+</div>
+{% endblock %}

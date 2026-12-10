@@ -1,0 +1,69 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Attribution des configurations de bureau'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Attribution des configurations de bureau'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('app_utilisateurs_desktop_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+{% endblock %}
+{% block table %}
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+                <th>{{ 'Utilisateurs'|trans }}</th>
+                <th>{{ 'Configurations bureau'|trans }}</th>
+                <th>{{ 'Configurations héritées'|trans }}</th>
+                <th>{{ 'Contrôle'|trans }}</th>
+                <th>{{ 'actions'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for utilisateurs_desktop in utilisateurs_desktops %}
+            <tr>
+                <td>{{ utilisateurs_desktop.Utilisateur.Login }} -  ( {{ utilisateurs_desktop.Utilisateur.Nom }} )</td>
+                <td>
+                    {% for DesktopConf in utilisateurs_desktop.DesktopConf %}
+                      - {{ DesktopConf.Name }} : {{ DesktopConf.Os.System }}<BR>
+                    {% endfor %}
+                </td>
+                <td>
+                    {% for utilisateurgroupe in utilisateurs_desktop.Utilisateur.Service %}
+                      {% if utilisateurgroupe.Nom == "EnAttente" %}
+                      {% else %}
+                        {{ 'Groupe : %nom%'|trans({'%nom%': utilisateurgroupe.Nom}) }} <BR>
+                        {% for gDesktop in utilisateurgroupe.desktopConfs %}
+                        &nbsp;&nbsp;&nbsp;&nbsp;- {{ gDesktop.Name }} : {{ gDesktop.Fieldvalue }}<BR>
+                        {% endfor %}
+                      {% endif %}
+                    {% endfor %}
+                </td>
+                <td>
+                  <div align="center">
+                    <a href="{{ path('visu_desktop', {'Login': utilisateurs_desktop.Utilisateur.Login }) }}" class="btn btn-info btn-icon-split btn-sm">
+                      <span class="icon text-white-50">
+                        <i class="fas fa-check"></i>
+                      </span>
+                    </a>
+                  </div>
+                </td>
+                <td>
+                    <a href="{{ path('app_utilisateurs_desktop_edit', {'id': utilisateurs_desktop.id}) }}" class="btn btn-primary btn-icon-split btn-sm">
+                     <span class="icon text-white-50">
+                      <i class="fas fa-edit"></i>
+                     </span>
+                   </a>
+                </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="2">{{ 'Pas de donnée trouvée'|trans }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

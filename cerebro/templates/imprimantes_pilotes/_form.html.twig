@@ -1,0 +1,15 @@
+{{ form_start(form) }}
+    {{ form_label(form.Modeles)}}
+    {{ form_widget(form.Modeles)}}
+    {{ form_label(form.Nom)}}
+    {{ form_widget(form.Nom)}}
+    {{ form_label(form.Ppd)}}
+    {{ form_widget(form.Ppd, {
+      attr: {
+          'placeholder': 'Choisir un fichier PPD pour cette imprimante'
+      }
+  })}}
+  <div class="d-flex flex-wrap gap-2 mt-3">
+  {% if form.save is defined %}{{ form_widget(form.save) }} {{ form_widget(form.saveAndAdd) }}{% else %}<button class="btn btn-success"><i class="fas fa-save me-1"></i>{{ 'Enregistrer'|trans }}</button>{% endif %}
+  </div>
+{{ form_end(form) }}

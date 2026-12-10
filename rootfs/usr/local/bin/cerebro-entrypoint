@@ -1,0 +1,785 @@
+#!/bin/bash
+###############################################################################
+#  Cerebro — entrypoint (Debian 13 / PHP 8.4 / Symfony 7.4)
+#
+#  Toute la configuration vient des variables d'environnement du conteneur,
+#  c'est-à-dire du fichier .env Docker (env_file dans docker-compose.yml).
+#  À chaque démarrage, ce script (re)génère :
+#    - /var/www/cerebro/.env.local et .env.local.php   (Symfony)
+#    - /etc/cerebro/cerebro.env                        (scripts : cron, sudo, www-data)
+#    - /var/www/cerebro/cerebro.conf, /etc/repo-manager/conf
+#    - les sites Apache, htpasswd, Exim, crontab root
+#  Les fichiers générés ne doivent pas être modifiés à la main : modifier .env
+#  puis « docker compose up -d » (recrée le conteneur avec les nouvelles valeurs).
+#
+#  EN: all the configuration comes from the container environment variables,
+#  i.e. from the Docker .env file (env_file in docker-compose.yml).
+#  On each start, this script (re)generates:
+#    - /var/www/cerebro/.env.local and .env.local.php  (Symfony)
+#    - /etc/cerebro/cerebro.env                        (scripts: cron, sudo, www-data)
+#    - /var/www/cerebro/cerebro.conf, /etc/repo-manager/conf
+#    - the Apache sites, htpasswd, Exim, root crontab
+#  Generated files must not be edited by hand: edit .env then run
+#  "docker compose up -d" (recreates the container with the new values).
+###############################################################################
+
+set -u
+umask 022
+
+PHP_VERSION="8.4"
+APP_DIR="/var/www/cerebro"
+APP_SRC="/opt/cerebro/cerebro"           # copie de référence de l'application (dans l'image) / reference copy of the application (in the image)
+TPL="/opt/cerebro-docker/templates"
+ENV_SHELL="/etc/cerebro/cerebro.env"
+CONSOLE="php $APP_DIR/bin/console"
+
+# -----------------------------------------------------------------------------
+# Fonctions / Functions
+# -----------------------------------------------------------------------------
+border_text() {
+    local text="$1" length=$(( ${#1} + 4 ))
+    printf "%${length}s\n" | tr ' ' '#'
+    printf "# %s #\n" "$text"
+    printf "%${length}s\n" | tr ' ' '#'
+}
+
+# Page d'attente : étape du démarrage lue par le navigateur (/cerebro-attente/etat.json, voir templates/apache/cerebro.conf)
+#   1 configuration et certificats, 2 base joignable, 3 sauvegarde, 4 migrations, 5 préparation, 6 services
+# EN: waiting page: start step read by the browser (1 configuration, 2 database, 3 backup, 4 migrations, 5 preparation, 6 services)
+ATTENTE_DIR="/run/cerebro/attente"
+DEMARRAGE_DEBUT="$(TZ="${TZ:-Europe/Paris}" date +%H:%M:%S)"   # avant le réglage du fuseau (étape 2) / before the time zone setup (step 2)
+ETAPE_DEMARRAGE=1
+etat_demarrage() {
+    ETAPE_DEMARRAGE="$1"
+    mkdir -p "$ATTENTE_DIR" 2> /dev/null || return 0
+    printf '{"etape": %s, "statut": "%s", "debut": "%s"}\n' "$1" "${2:-en_cours}" "$DEMARRAGE_DEBUT" > "$ATTENTE_DIR/etat.json.tmp" \
+        && chmod 644 "$ATTENTE_DIR/etat.json.tmp" && mv -f "$ATTENTE_DIR/etat.json.tmp" "$ATTENTE_DIR/etat.json"
+}
+
+die() {
+    border_text "ERROR: $1"
+    # Page d'attente : « le démarrage a échoué » / Waiting page: "the start failed"
+    etat_demarrage "$ETAPE_DEMARRAGE" echec
+    # On ne quitte pas tout de suite : laisse le temps de lire les logs (docker logs)
+    # EN: we do not exit right away: leaves time to read the logs (docker logs)
+    sleep 30
+    exit 1
+}
+
+random_between() {
+    printf '%02d\n' "$(( 10#$1 + RANDOM % (10#$2 - 10#$1 + 1) ))"
+}
+
+# Remplace ${VAR} par sa valeur dans un modèle, uniquement pour les variables listées
+# EN: replaces ${VAR} with its value in a template, only for the listed variables
+render() {
+    local template="$1" dest="$2" vars="$3"
+    envsubst "$vars" < "$template" > "$dest"
+}
+
+# Démarre un service s'il ne tourne pas ($1 : motif pgrep, $2... : commande de démarrage)
+# EN: starts a service if it is not running ($1: pgrep pattern, $2...: start command)
+svc_start() {
+    local pattern="$1"; shift
+    if ! pgrep -f "$pattern" > /dev/null 2>&1; then
+        echo "=> Starting: $*"
+        "$@" < /dev/null
+    fi
+}
+
+# -----------------------------------------------------------------------------
+# 1. Valeurs par défaut et contrôle des variables obligatoires
+# 1. Default values and check of the mandatory variables
+# -----------------------------------------------------------------------------
+border_text "Cerebro: container start `date`"
+# Mode démarrage : Apache (lancé plus bas, dès la configuration faite) sert la page d'attente à toute adresse tant que
+# /run/cerebro/demarrage existe ; retiré quand tout est prêt (étape 10)
+# EN: start mode: Apache (started below, once configured) serves the waiting page to every address while
+#     /run/cerebro/demarrage exists; removed once everything is ready (step 10)
+mkdir -p /run/cerebro && chmod 755 /run/cerebro
+touch /run/cerebro/demarrage
+etat_demarrage 1
+
+export CEREBRO_STATUS="${CEREBRO_STATUS:-prod}"
+case "$CEREBRO_STATUS" in prod|dev) ;; *) die "CEREBRO_STATUS must be prod or dev (value: $CEREBRO_STATUS)";; esac
+# Le mode dev utilise les dépendances de développement fournies par l'image (/opt/cerebro/vendor-dev :
+# profiler, barre de débogage, maker, phpunit). Image plus ancienne sans elles : retour en prod.
+# EN: dev mode uses the development dependencies provided by the image (/opt/cerebro/vendor-dev:
+#     profiler, debug toolbar, maker, phpunit). Older image without them: back to prod.
+DEV_VENDOR="/opt/cerebro/vendor-dev"
+if [ "$CEREBRO_STATUS" = "dev" ] && [ ! -d "$DEV_VENDOR/symfony/debug-bundle" ]; then
+    border_text "CEREBRO_STATUS=dev impossible: development tools missing from the image, switching to prod"
+    export CEREBRO_STATUS=prod
+fi
+# Scripts /tools (proxy/VPN, dépôts, intégrité, sauvegarde) : dev par défaut, prod seulement si CEREBRO_TOOLS_STATUS=prod
+# (pas de valeur par défaut ici : les scripts considèrent une variable absente comme dev)
+# EN: /tools scripts: dev by default, prod only when CEREBRO_TOOLS_STATUS=prod (no default set here: unset = dev)
+case "${CEREBRO_TOOLS_STATUS:-}" in
+    prod|dev|"") ;;
+    *) die "CEREBRO_TOOLS_STATUS must be prod or dev (value: $CEREBRO_TOOLS_STATUS)" ;;
+esac
+if [ "${CEREBRO_TOOLS_STATUS:-}" != "prod" ] || [ "$CEREBRO_STATUS" = "dev" ]; then
+    border_text "/tools scripts in DEV mode: VPN/proxy commands simulated, integrity mail not sent, old backups kept (set CEREBRO_TOOLS_STATUS=prod in the .env for production)"
+fi
+export TZ="${TZ:-Europe/Paris}"
+export MARIADB_SERVER="${MARIADB_SERVER:-cerebrodb-git}"
+export MARIADB_PORT="${MARIADB_PORT:-3306}"
+export MARIADB_VERSION="${MARIADB_VERSION:-11.4}"
+export MYSQL_BACKUP_DIR="${MYSQL_BACKUP_DIR:-/echange/Bkp_base}"
+export MYSQL_BACKUP_RETENTION="${MYSQL_BACKUP_RETENTION:-5}"
+export LOCALDOMAINE="${LOCALDOMAINE:-@${CEREBRO_DOMAIN:-}}"
+export LOCAL_SSH_USER_LOGIN="${LOCAL_SSH_USER_LOGIN:-localadmin}"
+# Site du dépôt principal (« Réseau - site ») / Main repository site ("Network - site")
+export REPO_MAIN_SITE="${REPO_MAIN_SITE:-PRINCIPAL}"
+export AUTO_UPDATE_SCRIPT="${AUTO_UPDATE_SCRIPT:-auto-update-24.04.sh}"
+export INTEGRITY_SUITES="${INTEGRITY_SUITES:-auto}"
+
+# Planification des scripts auto-update (crontab root) / Schedule of the auto-update scripts (root crontab)
+#   AUTO_UPDATE_DAY  : jour(s) de la semaine, format cron (0 ou 7 = dimanche, 1 = lundi... ; « 1,3,5 », « 1-5 », « * »)
+#                      ou noms français / anglais (lundi, lun, monday, mon...) ; défaut : jeudi
+#   AUTO_UPDATE_TIME : heure HH:MM (ex. 21:30) ; vide = tirée au hasard entre 20:00 et 22:59 à chaque démarrage
+#   EN: AUTO_UPDATE_DAY = day(s) of week (cron numbers, French or English names, default Thursday);
+#       AUTO_UPDATE_TIME = HH:MM, empty = random between 20:00 and 22:59 on each start
+AUTO_UPDATE_DAY="$(printf '%s' "${AUTO_UPDATE_DAY:-4}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]' | sed -E \
+    -e 's/(lundi|lun|monday|mon)/1/g; s/(mardi|tuesday|tue)/2/g; s/mar/2/g; s/(mercredi|mer|wednesday|wed)/3/g' \
+    -e 's/(jeudi|jeu|thursday|thu)/4/g; s/(vendredi|ven|friday|fri)/5/g; s/(samedi|sam|saturday|sat)/6/g' \
+    -e 's/(dimanche|dim|sunday|sun)/0/g')"
+[[ "$AUTO_UPDATE_DAY" =~ ^(\*|[0-7](-[0-7])?(,[0-7](-[0-7])?)*)$ ]] \
+    || die "AUTO_UPDATE_DAY must be a day of week: 0-7, list (1,3,5), range (1-5), * or a name (lundi, monday...) (value: ${AUTO_UPDATE_DAY})"
+AUTO_UPDATE_TIME="$(printf '%s' "${AUTO_UPDATE_TIME:-}" | tr -d '[:space:]' | tr 'hH' '::')"
+if [ -z "$AUTO_UPDATE_TIME" ]; then
+    AUTO_UPDATE_HOUR="$(random_between 20 22)"; AUTO_UPDATE_MINUTE="$(random_between 0 59)"
+elif [[ "$AUTO_UPDATE_TIME" =~ ^([01]?[0-9]|2[0-3]):([0-5][0-9])$ ]]; then
+    AUTO_UPDATE_HOUR="$((10#${BASH_REMATCH[1]}))"; AUTO_UPDATE_MINUTE="$((10#${BASH_REMATCH[2]}))"
+else
+    die "AUTO_UPDATE_TIME must be HH:MM, e.g. 21:30 (value: ${AUTO_UPDATE_TIME})"
+fi
+# Heure retenue (y compris tirée au hasard) et jour normalisé, exportés dans cerebro.env pour le lanceur des auto-update
+# EN: chosen time (random one included) and normalized day, exported in cerebro.env for the auto-update launcher
+export AUTO_UPDATE_DAY
+export AUTO_UPDATE_TIME="$(printf '%02d:%02d' "$AUTO_UPDATE_HOUR" "$AUTO_UPDATE_MINUTE")"
+# Mode de connexion : ldap (annuaire seul, défaut), local (comptes Cerebro seuls) ou mixte / Sign-in mode: ldap (directory only, default), local (Cerebro accounts only) or mixte
+CEREBRO_AUTH_MODE="$(printf '%s' "${CEREBRO_AUTH_MODE:-ldap}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+case "$CEREBRO_AUTH_MODE" in
+    ldap|local|mixte) export CEREBRO_AUTH_MODE ;;
+    *) die "CEREBRO_AUTH_MODE must be ldap, local or mixte (value: $CEREBRO_AUTH_MODE)" ;;
+esac
+if [ "$CEREBRO_AUTH_MODE" != "ldap" ] && [ -z "${CEREBRO_ADMIN_LOGIN:-}" ]; then
+    border_text "CEREBRO_AUTH_MODE=$CEREBRO_AUTH_MODE without CEREBRO_ADMIN_LOGIN: remember to define the first administrator"
+fi
+
+# Langue par défaut de l'interface : fr ou en (fr par défaut ; « en_GB », « EN »… acceptés)
+# EN: default interface language: fr or en (fr by default; "en_GB", "EN"... accepted)
+CEREBRO_LOCALE="$(printf '%s' "${CEREBRO_LOCALE:-fr}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]' | cut -c1-2)"
+case "$CEREBRO_LOCALE" in
+    fr|en) export CEREBRO_LOCALE ;;
+    *) die "CEREBRO_LOCALE must be fr or en (value: $CEREBRO_LOCALE)" ;;
+esac
+
+# Longueur minimale des mots de passe des comptes locaux : entier de 8 à 128 (12 par défaut)
+# EN: minimum password length of local accounts: integer from 8 to 128 (12 by default)
+CEREBRO_PASSWORD_MIN_LENGTH="$(printf '%s' "${CEREBRO_PASSWORD_MIN_LENGTH:-12}" | tr -d '[:space:]')"
+if ! [[ "$CEREBRO_PASSWORD_MIN_LENGTH" =~ ^[0-9]+$ ]] || [ "$CEREBRO_PASSWORD_MIN_LENGTH" -lt 8 ] || [ "$CEREBRO_PASSWORD_MIN_LENGTH" -gt 128 ]; then
+    die "CEREBRO_PASSWORD_MIN_LENGTH must be a number between 8 and 128 (value: $CEREBRO_PASSWORD_MIN_LENGTH)"
+fi
+export CEREBRO_PASSWORD_MIN_LENGTH
+
+# Valeurs déduites des autres variables : le .env n'a besoin que de l'essentiel (domaine, URL, mots de passe,
+# annuaire). Une variable renseignée dans le .env l'emporte toujours.
+# EN: values derived from the other variables: the .env only needs the essentials. A variable set in the .env always wins.
+export CEREBRO_HOSTNAME="${CEREBRO_HOSTNAME:-${CEREBRO_URL:-}}"
+export CEREBRO_CERT_PEM="${CEREBRO_CERT_PEM:-${CEREBRO_URL:-cerebro}.${CEREBRO_DOMAIN:-localdomain}.pem}"
+export CEREBRO_CERT_KEY="${CEREBRO_CERT_KEY:-${CEREBRO_URL:-cerebro}.${CEREBRO_DOMAIN:-localdomain}.key}"
+export CEREBRO_MYSQL_DB="${CEREBRO_MYSQL_DB:-cerebro}"
+export CEREBRO_MYSQL_LOGIN="${CEREBRO_MYSQL_LOGIN:-cerebro}"
+export CEREBRO_MAIL="${CEREBRO_MAIL:-root@${CEREBRO_DOMAIN:-localhost}}"
+# Partage personnel des postes (serveur SMB et domaine Kerberos/NTLM) : défaut m-smb.<domaine> et 1er mot du domaine
+# EN: computers' personal share (SMB server and Kerberos/NTLM domain): default m-smb.<domain> and first word of the domain
+export SMB_PERSO_SERVER="${SMB_PERSO_SERVER:-m-smb.${CEREBRO_DOMAIN:-localdomain}}"
+export SMB_DOMAIN="${SMB_DOMAIN:-${CEREBRO_DOMAIN%%.*}}"
+# Annuaire : un seul pour la connexion (EXTERNAL_AUTH_LDAP_*) et les imports (EXTERNAL_LDAP_*). Chaque réglage absent
+# d'un côté reprend celui de l'autre ; base DN déduite du domaine (exemple.fr -> DC=exemple,DC=fr)
+# EN: directory: one for sign-in and imports; a setting missing on one side takes the other one; base DN from the domain
+for paire in "EXTERNAL_AUTH_LDAP_DOMAIN_SRV EXTERNAL_LDAP_DOMAIN_SRV" "EXTERNAL_AUTH_LDAP_DOMAIN_PORT EXTERNAL_LDAP_DOMAIN_SRV_PORT" \
+             "EXTERNAL_AUTH_LDAP_ENCRYPTION EXTERNAL_LDAP_ENCRYPTION" "EXTERNAL_AUTH_LDAP_SEARCH_DN EXTERNAL_LDAP_LOGIN" \
+             "EXTERNAL_AUTH_LDAP_PASSWORD EXTERNAL_LDAP_PASSWORD" "EXTERNAL_AUTH_LDAP_BASE_DN EXTERNAL_LDAP_DOMAINE"; do
+    read -r a b <<< "$paire"
+    [ -n "${!a:-}" ] || export "$a=${!b:-}"
+    [ -n "${!b:-}" ] || export "$b=${!a:-}"
+done
+if [ -z "${EXTERNAL_AUTH_LDAP_BASE_DN:-}" ] && [ -n "${CEREBRO_DOMAIN:-}" ]; then
+    export EXTERNAL_AUTH_LDAP_BASE_DN="DC=${CEREBRO_DOMAIN//./,DC=}" EXTERNAL_LDAP_DOMAINE="DC=${CEREBRO_DOMAIN//./,DC=}"
+fi
+export EXTERNAL_AUTH_LDAP_DOMAIN_PROTOCOL_VERS="${EXTERNAL_AUTH_LDAP_DOMAIN_PROTOCOL_VERS:-3}"
+# OpenVPN géré par défaut par le serveur proxy (même serveur, compte et commande)
+# EN: OpenVPN handled by default by the proxy server (same server, account and command)
+[ -n "${OVPN_SERVER:-}" ] || [ -z "${PROXY_SERVER:-}" ] || export OVPN_SERVER="$PROXY_SERVER"
+[ -n "${OVPN_LOGIN:-}" ] || [ -z "${PROXY_LOGIN:-}" ] || export OVPN_LOGIN="$PROXY_LOGIN"
+[ -n "${OVPN_REMOTE_COMMAND:-}" ] || [ -z "${PROXY_REMOTE_COMMAND:-}" ] || export OVPN_REMOTE_COMMAND="$PROXY_REMOTE_COMMAND"
+
+# Chiffrement LDAP (facultatif) : none par défaut, minuscules, valeur contrôlée dès le démarrage
+# EN: LDAP encryption (optional): none by default, lowercase, value checked at start
+for v in EXTERNAL_AUTH_LDAP_ENCRYPTION EXTERNAL_LDAP_ENCRYPTION; do
+    val="$(printf '%s' "${!v:-none}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+    case "$val" in
+        none|ssl|tls) export "$v=$val" ;;
+        *) die "$v must be none, ssl or tls (value: ${!v})" ;;
+    esac
+done
+
+# Port de l'annuaire selon le chiffrement (ssl : 636, sinon 389) / Directory port from the encryption (ssl: 636, else 389)
+for paire in "EXTERNAL_AUTH_LDAP_DOMAIN_PORT EXTERNAL_AUTH_LDAP_ENCRYPTION" "EXTERNAL_LDAP_DOMAIN_SRV_PORT EXTERNAL_LDAP_ENCRYPTION"; do
+    read -r p e <<< "$paire"
+    [ -n "${!p:-}" ] || { [ "${!e}" = "ssl" ] && export "$p=636" || export "$p=389"; }
+done
+
+# Obligatoires : domaine, URL, mot de passe de la base ; annuaire seulement si la connexion l'utilise (ldap, mixte)
+# EN: mandatory: domain, URL, database password; directory only when sign-in uses it (ldap, mixte)
+obligatoires="CEREBRO_DOMAIN CEREBRO_URL CEREBRO_MYSQL_PASSWORD"
+[ "$CEREBRO_AUTH_MODE" = "local" ] || obligatoires="$obligatoires EXTERNAL_AUTH_LDAP_DOMAIN_SRV EXTERNAL_AUTH_LDAP_BASE_DN"
+missing=""
+for v in $obligatoires
+do
+    [ -n "${!v:-}" ] || missing="$missing $v"
+done
+[ -z "$missing" ] || die "mandatory variables empty in .env:$missing"
+
+# Secret Symfony : celui du .env, sinon généré une fois et conservé dans /echange
+# EN: Symfony secret: the one from .env, otherwise generated once and kept in /echange
+if [ -z "${APP_SECRET:-}" ]; then
+    secret_file="/echange/.cerebro_app_secret"
+    if [ ! -s "$secret_file" ]; then
+        mkdir -p /echange
+        openssl rand -hex 32 > "$secret_file"
+        chmod 600 "$secret_file"
+        border_text "APP_SECRET empty: secret generated in $secret_file (copy it into .env)"
+    fi
+    APP_SECRET="$(cat "$secret_file")"
+fi
+export APP_SECRET
+
+# -----------------------------------------------------------------------------
+# 2. Fuseau horaire (cron suit /etc/localtime, pas la variable TZ)
+# 2. Time zone (cron follows /etc/localtime, not the TZ variable)
+# -----------------------------------------------------------------------------
+if [ -e "/usr/share/zoneinfo/$TZ" ]; then
+    ln -fs "/usr/share/zoneinfo/$TZ" /etc/localtime
+    echo "$TZ" > /etc/timezone
+else
+    border_text "Time zone $TZ not found: the container stays in `date +%Z`"
+fi
+
+# -----------------------------------------------------------------------------
+# 3. Fichier de configuration des scripts : /etc/cerebro/cerebro.env
+#    (cron, sudo et PHP-FPM ne transmettent pas l'environnement du conteneur)
+# 3. Script configuration file: /etc/cerebro/cerebro.env
+#    (cron, sudo and PHP-FPM do not pass on the container environment)
+# -----------------------------------------------------------------------------
+mkdir -p /etc/cerebro
+{
+    echo "# Généré par l'entrypoint à partir du .env Docker le `date '+%F %T'` - ne pas modifier / Generated by the entrypoint from the Docker .env - do not edit"
+    for name in $(compgen -e | sort); do
+        case "$name" in
+            MARIADB_ROOT_PASSWORD|LOCAL_SSH_USER_PASSWORD|APP_SECRET|CEREBRO_ADMIN_PASSWORD) continue ;;
+            CEREBRO_*|EXTERNAL_*|MARIADB_SERVER|MARIADB_PORT|MYSQL_BACKUP_*|WG_*|PROXY_*|OVPN_*|REPO_*|\
+            INTEGRITY_*|AUTO_UPDATE_*|SMB_*|LOCALDOMAINE|APT_CACHE_PORT|TZ)
+                printf 'export %s=%q\n' "$name" "${!name}" ;;
+        esac
+    done
+} > "$ENV_SHELL.tmp"
+mv "$ENV_SHELL.tmp" "$ENV_SHELL"
+chown root:www-data "$ENV_SHELL"
+chmod 640 "$ENV_SHELL"
+
+# -----------------------------------------------------------------------------
+# 4. Application : code (image) + .env.local Symfony
+# 4. Application: code (image) + Symfony .env.local
+# -----------------------------------------------------------------------------
+# Le code est remis à jour depuis l'image à chaque démarrage ; public/ est un volume
+# (fichiers déposés : ovpn, ppd, app, debs...) et n'est pas écrasé.
+# EN: the code is refreshed from the image on each start; public/ is a volume
+#     (uploaded files: ovpn, ppd, app, debs...) and is not overwritten.
+# Poste de développement (docker-compose.local.yml) : CEREBRO_SOURCE_MOUNT=1 quand src/, templates/, translations/,
+# config/, migrations/, public/css/ et public/js/ sont montés depuis la copie de travail : ils ne sont alors pas
+# remplacés par la version de l'image (sinon le rsync écraserait les fichiers du poste).
+# EN: workstation (docker-compose.local.yml): CEREBRO_SOURCE_MOUNT=1 when those folders are mounted from the working
+#     copy: they are then not replaced by the image version (the rsync would otherwise overwrite the local files).
+SOURCE_DIRS="src templates translations config migrations"
+SOURCE_EXCLUDES=()
+if [ "${CEREBRO_SOURCE_MOUNT:-0}" = "1" ]; then
+    border_text "CEREBRO_SOURCE_MOUNT=1: application code mounted from the working copy ($SOURCE_DIRS public/css public/js)"
+    for d in $SOURCE_DIRS; do SOURCE_EXCLUDES+=(--exclude "/$d/"); done
+fi
+mkdir -p "$APP_DIR"
+rsync -a --delete \
+      --exclude '/public/' --exclude '/var/' --exclude '/.env.local' --exclude '/.env.local.php' \
+      --exclude '/cerebro.conf' "${SOURCE_EXCLUDES[@]}" \
+      "$APP_SRC/" "$APP_DIR/"
+mkdir -p "$APP_DIR/var/log" "$APP_DIR/var/cache"
+# Dossiers d'état (volumes, créés par Docker au nom de root) : www-data écrit les indicateurs, root les bilans
+# EN: state folders (volumes, created by Docker as root): www-data writes the markers, root the reports
+mkdir -p "$APP_DIR/var/repo-manager" "$APP_DIR/var/cerebro-cli" "$APP_DIR/var/cerebro-keys"
+chown www-data: "$APP_DIR/var/repo-manager" "$APP_DIR/var/cerebro-cli"
+chown -R www-data: "$APP_DIR/var/cerebro-cli"
+chmod 775 "$APP_DIR/var/repo-manager"
+chown root:www-data "$APP_DIR/var/cerebro-keys" && chmod 770 "$APP_DIR/var/cerebro-keys"
+# Version de Cerebro (année.mois.build) : chaque nouvelle image reçoit au premier démarrage le numéro suivant du mois
+# où elle a été construite (le build repart à 1 chaque mois) ; une image déjà vue garde son numéro (retour arrière).
+# Historique conservé entre deux Deploy dans /var/lib/cerebro-version (volume etat/version).
+# EN: Cerebro version (year.month.build): each new image gets, on first start, the next number of the month it was
+#     built in (build restarts at 1 each month); an image already seen keeps its number (rollback).
+#     History kept across Deploys in /var/lib/cerebro-version (etat/version volume).
+cerebro_version() {
+    local etat=/var/lib/cerebro-version hist id date mois commit forcee version n
+    hist="$etat/historique"
+    mkdir -p "$etat" && touch "$hist"
+    id=$(sed -n 's/^id=//p' /opt/cerebro/BUILD 2>/dev/null)
+    date=$(sed -n 's/^date=//p' /opt/cerebro/BUILD 2>/dev/null)
+    mois=$(sed -n 's/^mois=//p' /opt/cerebro/BUILD 2>/dev/null)
+    commit=$(sed -n 's/^commit=//p' /opt/cerebro/BUILD 2>/dev/null)
+    forcee=$(tr -d '[:space:]' < /opt/cerebro/VERSION 2>/dev/null)
+    if [ -n "$forcee" ] && [ "$forcee" != "dev" ]; then
+        version="$forcee"
+    elif [ -z "$id" ]; then
+        version="dev"
+    else
+        version=$(awk -F'\t' -v id="$id" '$1 == id { print $2; exit }' "$hist")
+        if [ -z "$version" ]; then
+            [ -n "$mois" ] || mois=$(date '+%Y.%m')
+            n=$(awk -F'\t' -v m="$mois." 'index($2, m) == 1 { split($2, a, "."); if (a[3] + 0 > max) max = a[3] + 0 } END { print max + 0 }' "$hist")
+            version="$mois.$((n + 1))"
+            printf '%s\t%s\t%s\t%s\n' "$id" "$version" "$date" "$commit" >> "$hist"
+        fi
+    fi
+    php -r 'echo json_encode(["version" => $argv[1], "date" => $argv[2], "commit" => $argv[3]], JSON_UNESCAPED_SLASHES), "\n";' \
+        "$version" "$date" "$commit" > "$APP_DIR/var/version.json"
+    border_text "Cerebro $version${commit:+ ($commit)}"
+}
+cerebro_version
+
+# Mode dev : dépendances de développement à la place de celles de production
+# (le rsync ci-dessus remet le vendor de production à chaque démarrage : retour en prod sans rien faire)
+# EN: dev mode: development dependencies instead of the production ones
+#     (the rsync above restores the production vendor on each start: back to prod with nothing to do)
+if [ "$CEREBRO_STATUS" = "dev" ]; then
+    border_text "Dev mode: profiler, debug toolbar, maker and phpunit enabled - do not expose this server"
+    rsync -a --delete "$DEV_VENDOR/" "$APP_DIR/vendor/"
+fi
+
+# Dossier public : complet au premier démarrage, puis seulement ce que fournit l'image
+# EN: public folder: full on the first start, then only what the image provides
+mkdir -p "$APP_DIR/public"
+if [ -z "$(ls -A "$APP_DIR/public" 2>/dev/null)" ]; then
+    border_text "Initialising the public folder"
+    rsync -a "$APP_SRC/public/" "$APP_DIR/public/"
+fi
+# assets/ (AdminLTE 4, Bootstrap, polices...) : copie exacte de l'image / exact copy of the image
+rsync -a --delete "$APP_SRC/public/assets/" "$APP_DIR/public/assets/"
+# index.php, .htaccess, css/ et js/ de Cerebro : mis à jour sans rien supprimer / updated without removing anything
+rsync -a "$APP_SRC/public/index.php" "$APP_SRC/public/.htaccess" "$APP_DIR/public/"
+if [ "${CEREBRO_SOURCE_MOUNT:-0}" != "1" ]; then
+    for d in css js; do
+        [ -d "$APP_SRC/public/$d" ] && rsync -a "$APP_SRC/public/$d/" "$APP_DIR/public/$d/"
+    done
+fi
+# Scripts de public/debs (auto-update-*.sh, debs_import.sh) : version de l'image (dépôt Git), les debs restent
+# EN: public/debs scripts (auto-update-*.sh, debs_import.sh): image version (Git repository), the debs are kept
+# Dossiers communs des scripts auto-update (import, tmp, to_import : vides, donc absents de Git) et scripts téléversés
+# EN: shared folders of the auto-update scripts (empty, so missing from Git) and uploaded scripts
+mkdir -p "$APP_DIR/public/debs/log" "$APP_DIR/public/debs/import" "$APP_DIR/public/debs/tmp" "$APP_DIR/public/debs/to_import" \
+    "$APP_DIR/public/debs/auto-update.d"
+chown www-data: "$APP_DIR/public/debs" "$APP_DIR/public/debs/log" "$APP_DIR/public/debs/import" "$APP_DIR/public/debs/tmp" \
+    "$APP_DIR/public/debs/to_import" "$APP_DIR/public/debs/auto-update.d"
+[ -f "$APP_DIR/public/debs/auto-update.d/.htaccess" ] || echo "Require all denied" > "$APP_DIR/public/debs/auto-update.d/.htaccess"
+# Scripts (identifiants du NAS…) et journaux de public/debs : jamais servis par le Web ; les paquets .deb restent servis
+# EN: scripts (NAS credentials…) and logs of public/debs: never served over the Web; .deb packages are still served
+cat > "$APP_DIR/public/debs/.htaccess" <<'HTACCESS'
+<FilesMatch "\.(sh|log|sha|json|conf|tmp)$">
+    Require all denied
+</FilesMatch>
+HTACCESS
+echo "Require all denied" > "$APP_DIR/public/debs/log/.htaccess"
+for f in "$APP_SRC"/public/debs/*.sh; do
+    [ -f "$f" ] && cp -p "$f" "$APP_DIR/public/debs/"
+done
+# Anciens journaux des auto-update : mots de passe écrits en clair par les versions précédentes masqués (--password=…)
+# EN: old auto-update logs: passwords written in clear text by previous versions are masked (--password=…)
+for f in "$APP_DIR"/public/debs/log/*.log; do
+    [ -f "$f" ] && grep -qE -- '--password=[^*[:space:]]' "$f" \
+        && sed -i -E 's#(--(http-|ftp-|proxy-)?(password|passwd)=)("[^"]*"|[^[:space:]]+)#\1********#g' "$f" \
+        && echo "=> passwords masked in $f"
+done
+
+# .env.local (lisible) puis .env.local.php (compilé, chargé par Symfony) / .env.local (readable) then .env.local.php (compiled, loaded by Symfony)
+php /opt/cerebro-docker/bin/generate-env-local.php "$APP_DIR/.env.local" \
+    || die "cannot generate $APP_DIR/.env.local"
+( cd "$APP_DIR" && APP_ENV="$CEREBRO_STATUS" $CONSOLE dotenv:dump "$CEREBRO_STATUS" > /dev/null ) \
+    || die "dotenv:dump failed"
+chown root:www-data "$APP_DIR/.env.local" "$APP_DIR/.env.local.php"
+chmod 640 "$APP_DIR/.env.local" "$APP_DIR/.env.local.php"
+
+# cerebro.conf (lu par repo-manager.sh) / (read by repo-manager.sh)
+cat > "$APP_DIR/cerebro.conf" <<EOF
+url=$CEREBRO_URL
+cert=/etc/cert/$CEREBRO_CERT_PEM
+download_user=${CEREBRO_RECUP_LOGIN:-}
+download_password=${CEREBRO_RECUP_PWD:-}
+repo-manager-path=/var/repo
+EOF
+chown root:www-data "$APP_DIR/cerebro.conf"
+chmod 640 "$APP_DIR/cerebro.conf"
+
+# -----------------------------------------------------------------------------
+# 5. Système : hosts, mail, repo-manager, Apache
+# 5. System: hosts, mail, repo-manager, Apache
+# -----------------------------------------------------------------------------
+if ! grep -q "[[:space:]]$CEREBRO_URL\.$CEREBRO_DOMAIN" /etc/hosts; then
+    echo "127.0.0.1   $CEREBRO_URL $CEREBRO_URL.$CEREBRO_DOMAIN" >> /etc/hosts
+fi
+
+# Certificats et clés : créés au démarrage s'ils n'existent pas (premier démarrage, poste local...).
+# Ceux qui existent déjà dans les volumes ne sont jamais modifiés.
+# EN: certificates and keys: created on start when missing (first start, workstation...).
+#     Existing ones in the volumes are never changed.
+#
+# 1. Certificat HTTPS auto-signé (/etc/cert/$CEREBRO_CERT_PEM et $CEREBRO_CERT_KEY)
+#    pour Cerebro et les dépôts. En production, le remplacer par le certificat de l'entreprise (mêmes noms de fichiers).
+# EN: 1. self-signed HTTPS certificate for Cerebro and the repositories; in production, replace it with the company one.
+mkdir -p /etc/cert
+if [ ! -s "/etc/cert/$CEREBRO_CERT_PEM" ] || [ ! -s "/etc/cert/$CEREBRO_CERT_KEY" ]; then
+    cert_cn="$CEREBRO_URL.$CEREBRO_DOMAIN"
+    cert_san="DNS:$cert_cn,DNS:$CEREBRO_URL,DNS:${REPO_STABLE_URL:-repo-stable}.$CEREBRO_DOMAIN,DNS:${REPO_TESTING_URL:-repo-testing}.$CEREBRO_DOMAIN,DNS:localhost,IP:127.0.0.1"
+    if openssl req -x509 -newkey rsa:4096 -sha256 -nodes -days 825 -subj "/CN=$cert_cn" \
+            -addext "subjectAltName=$cert_san" -addext "extendedKeyUsage=serverAuth" \
+            -keyout "/etc/cert/$CEREBRO_CERT_KEY" -out "/etc/cert/$CEREBRO_CERT_PEM" > /dev/null 2>&1; then
+        chmod 600 "/etc/cert/$CEREBRO_CERT_KEY"; chmod 644 "/etc/cert/$CEREBRO_CERT_PEM"
+        border_text "Self-signed HTTPS certificate created: /etc/cert/$CEREBRO_CERT_PEM ($cert_san) - replace it with the company certificate in production"
+    else
+        border_text "Self-signed HTTPS certificate: creation FAILED"
+    fi
+fi
+
+# 2. Clé GPG de signature des dépôts (trousseau de root, volume /root/.gnupg) et sa clé publique
+#    /etc/cert/$REPO_GPG_KEY_FILE (installée sur les postes). Nom et adresse : REPO_GPG_NAME / REPO_GPG_EMAIL.
+#    Attention : une nouvelle clé oblige à redéployer la clé publique sur les postes existants.
+# EN: 2. repository signing GPG key (root keyring, /root/.gnupg volume) and its public key /etc/cert/$REPO_GPG_KEY_FILE
+#     (installed on the computers). A new key means redeploying the public key to the existing computers.
+mkdir -p /root/.gnupg && chmod 700 /root/.gnupg
+if ! gpg --batch --list-secret-keys --with-colons 2>/dev/null | grep -q '^sec'; then
+    gpg_batch="$(mktemp)"
+    cat > "$gpg_batch" <<EOF
+%no-protection
+Key-Type: RSA
+Key-Length: 4096
+Key-Usage: sign,cert
+Name-Real: ${REPO_GPG_NAME:-Cerebro}
+Name-Email: ${REPO_GPG_EMAIL:-${CEREBRO_MAIL:-root@$CEREBRO_DOMAIN}}
+Name-Comment: Repo key
+Subkey-Type: RSA
+Subkey-Length: 4096
+Subkey-Usage: sign
+Expire-Date: 0
+%commit
+EOF
+    if gpg --batch --gen-key "$gpg_batch" > /dev/null 2>&1; then
+        border_text "Repository GPG key created: ${REPO_GPG_NAME:-Cerebro} <${REPO_GPG_EMAIL:-${CEREBRO_MAIL:-root@$CEREBRO_DOMAIN}}> - the computers must receive the new public key"
+    else
+        border_text "Repository GPG key: creation FAILED"
+    fi
+    rm -f "$gpg_batch"
+fi
+if [ -n "${REPO_GPG_KEY_FILE:-}" ] && [ ! -s "/etc/cert/$REPO_GPG_KEY_FILE" ]; then
+    gpg_pub="$(gpg --batch --list-keys --with-colons 2>/dev/null | awk -F: '/^pub/ { print $5; exit }')"
+    if [ -n "$gpg_pub" ] && gpg --batch --armor --export "$gpg_pub" > "/etc/cert/$REPO_GPG_KEY_FILE" 2>/dev/null; then
+        chmod 644 "/etc/cert/$REPO_GPG_KEY_FILE"
+        echo "=> repository public key exported to /etc/cert/$REPO_GPG_KEY_FILE"
+    else
+        rm -f "/etc/cert/$REPO_GPG_KEY_FILE"
+        border_text "Repository public key: export to /etc/cert/$REPO_GPG_KEY_FILE FAILED"
+    fi
+fi
+
+# 3. Clé SSH de www-data (/var/www/.ssh, volume) : utilisée par gestion_symfony_proxy.sh pour piloter
+#    les serveurs VPN / proxy / WireGuard. La clé publique est affichée : à ajouter dans ~/.ssh/authorized_keys
+#    du compte distant (WG_*_LOGIN, PROXY_LOGIN, OVPN_LOGIN) sur chaque serveur.
+#    Sans config SSH existante : la clé d'un serveur est acceptée à la première connexion (accept-new),
+#    sinon la première commande échouerait faute de known_hosts.
+# EN: 3. www-data SSH key (/var/www/.ssh, volume), used by gestion_symfony_proxy.sh to drive the VPN / proxy /
+#     WireGuard servers. The public key is printed: add it to ~/.ssh/authorized_keys of the remote account.
+#     Without an existing SSH config: a server key is accepted on the first connection (accept-new).
+mkdir -p /var/www/.ssh && chmod 700 /var/www/.ssh
+ssh_cle=""
+for k in id_rsa id_ed25519 id_ecdsa; do [ -s "/var/www/.ssh/$k" ] && ssh_cle="$k"; done
+if [ -z "$ssh_cle" ]; then
+    if ssh-keygen -q -t rsa -b 4096 -N "" -C "www-data@${CEREBRO_HOSTNAME:-$CEREBRO_URL}.$CEREBRO_DOMAIN" -f /var/www/.ssh/id_rsa; then
+        border_text "SSH key created for www-data: add this public key to the VPN / proxy / WireGuard servers"
+        cat /var/www/.ssh/id_rsa.pub
+    else
+        border_text "SSH key for www-data: creation FAILED"
+    fi
+fi
+if [ ! -e /var/www/.ssh/config ]; then
+    printf '# Généré par l%sentrypoint / Generated by the entrypoint\nHost *\n    StrictHostKeyChecking accept-new\n' "'" > /var/www/.ssh/config
+fi
+chown -R www-data: /var/www/.ssh
+chmod 600 /var/www/.ssh/id_* /var/www/.ssh/config 2>/dev/null; chmod 644 /var/www/.ssh/*.pub 2>/dev/null || true
+
+# Exim (configuration Debian update-exim4.conf), réglable par le .env :
+#   EXIM_CONFIGTYPE       dc_eximconfig_configtype : satellite (défaut), smarthost, internet, local, none
+#   EXIM_LOCAL_INTERFACES dc_local_interfaces      : adresses d'écoute (défaut 127.0.0.1 ; plusieurs : '127.0.0.1 ; ::1')
+#   EXIM_READHOST         dc_readhost              : domaine des adresses locales (défaut CEREBRO_DOMAIN)
+#   EXIM_SMARTHOST        dc_smarthost             : relais SMTP (défaut CEREBRO_SMTP, ancien nom ; autre port : 'relais::587')
+#   Satellite / smarthost sans relais, ou « none » : aucun envoi de mail.
+# EN: Exim settings from the .env (defaults: satellite, 127.0.0.1, CEREBRO_DOMAIN, CEREBRO_SMTP);
+#     satellite/smarthost without a relay, or "none": no mail sending.
+EXIM_CONFIGTYPE="${EXIM_CONFIGTYPE:-satellite}"
+EXIM_LOCAL_INTERFACES="${EXIM_LOCAL_INTERFACES:-127.0.0.1}"
+EXIM_READHOST="${EXIM_READHOST:-$CEREBRO_DOMAIN}"
+EXIM_SMARTHOST="${EXIM_SMARTHOST:-${CEREBRO_SMTP:-}}"
+case "$EXIM_CONFIGTYPE" in
+    satellite|smarthost|internet|local|none) ;;
+    *) die "EXIM_CONFIGTYPE must be satellite, smarthost, internet, local or none (value: ${EXIM_CONFIGTYPE})" ;;
+esac
+if [ "$EXIM_CONFIGTYPE" = "none" ]; then
+    border_text "EXIM_CONFIGTYPE=none: no mail sending"
+elif [[ "$EXIM_CONFIGTYPE" =~ ^(satellite|smarthost)$ ]] && [ -z "$EXIM_SMARTHOST" ]; then
+    border_text "EXIM_SMARTHOST (or CEREBRO_SMTP) empty: no mail sending"
+else
+    cat > /etc/exim4/update-exim4.conf.conf <<EOF
+# Généré par l'entrypoint à partir du .env (EXIM_*) / Generated by the entrypoint from the .env (EXIM_*)
+dc_eximconfig_configtype='$EXIM_CONFIGTYPE'
+dc_local_interfaces='$EXIM_LOCAL_INTERFACES'
+dc_readhost='$EXIM_READHOST'
+dc_use_split_config='false'
+dc_smarthost='$EXIM_SMARTHOST'
+dc_localdelivery='mail_spool'
+dc_return_path=''
+dc_other_hostnames=''
+dc_relay_domains=''
+dc_minimaldns='false'
+dc_relay_nets=''
+CFILEMODE='644'
+dc_hide_mailname='true'
+dc_mailname_in_oh='true'
+EOF
+    # /etc/mailname = nom complet de la machine, PAS le domaine : avec dc_mailname_in_oh='true' il devient un domaine
+    # local, et « exemple.fr » faisait livrer sur place (donc perdre) tous les mails vers @domaine au lieu de les relayer.
+    # Les adresses d'expédition restent en @domaine grâce à dc_readhost.
+    # EN: /etc/mailname = full machine name, NOT the domain: with dc_mailname_in_oh='true' it becomes a local domain,
+    #     and the domain made every mail to @domain delivered locally (so lost) instead of relayed. dc_readhost keeps @domain senders.
+    echo "${CEREBRO_HOSTNAME:-$CEREBRO_URL}.$CEREBRO_DOMAIN" > /etc/mailname
+    update-exim4.conf || border_text "update-exim4.conf failed"
+    echo "=> exim: $EXIM_CONFIGTYPE, smarthost ${EXIM_SMARTHOST:-(none)}, listening on $EXIM_LOCAL_INTERFACES, readhost $EXIM_READHOST"
+fi
+if [ -n "${CEREBRO_MAIL:-}" ]; then
+    printf '# Généré par l%sentrypoint / Generated by the entrypoint\nroot: %s\n' "'" "$CEREBRO_MAIL" > /etc/email-addresses
+fi
+
+# repo-manager
+mkdir -p /etc/repo-manager /var/log/repo-manager /var/log/repo-integrity /var/repo/log
+# Dossiers de travail de repo-manager.sh : vides, donc absents de Git et de l'image
+# EN: repo-manager.sh working folders: empty, so missing from Git and from the image
+mkdir -p /var/repo/folder_custom_deb /var/repo/repot_tmp_folder /var/repo/working_folder /var/repo/backup
+render "$TPL/repo-manager.conf" /etc/repo-manager/conf '${CEREBRO_STATUS} ${CEREBRO_DOMAIN}'
+chmod 777 /var/log/repo-manager /var/log/repo-integrity
+touch /var/repo/log/main.log && chmod 666 /var/repo/log/main.log
+chmod 755 /var/repo/repo-manager.sh /var/repo/cerebro-keys
+mkdir -p /var/www/repository/stable /var/www/repository/testing
+
+# Apache
+# ${APACHE_LOG_DIR} n'est pas dans la liste : il reste tel quel pour Apache
+# EN: ${APACHE_LOG_DIR} is not in the list: it stays as is for Apache
+APACHE_VARS='${CEREBRO_URL} ${CEREBRO_DOMAIN} ${CEREBRO_CERT_PEM} ${CEREBRO_CERT_KEY} ${REPO_STABLE_URL} ${REPO_TESTING_URL}'
+export REPO_STABLE_URL="${REPO_STABLE_URL:-repo-stable}" REPO_TESTING_URL="${REPO_TESTING_URL:-repo-testing}"
+for site in 000-default cerebro repo-stable repo-testing; do
+    render "$TPL/apache/$site.conf" "/etc/apache2/sites-available/$site.conf" "$APACHE_VARS"
+    a2ensite -q "$site" > /dev/null
+done
+cp "$TPL/apache/cerebro-cache.conf" /etc/apache2/conf-available/cerebro-cache.conf
+a2enconf -q cerebro-cache > /dev/null
+for f in "$CEREBRO_CERT_PEM" "$CEREBRO_CERT_KEY"; do
+    [ -r "/etc/cert/$f" ] || border_text "Certificate missing: /etc/cert/$f (Apache will not start in HTTPS)"
+done
+
+# Accès protégés /visu et /ovpn (et téléchargement par les postes) / Protected /visu and /ovpn access (and download by the computers)
+if [ -n "${CEREBRO_RECUP_LOGIN:-}" ] && [ -n "${CEREBRO_RECUP_PWD:-}" ]; then
+    htpasswd -B -b -c /etc/apache2/htpasswd-cerebro "$CEREBRO_RECUP_LOGIN" "$CEREBRO_RECUP_PWD" 2> /dev/null
+    chown root:www-data /etc/apache2/htpasswd-cerebro
+    chmod 640 /etc/apache2/htpasswd-cerebro
+else
+    border_text "CEREBRO_RECUP_LOGIN / CEREBRO_RECUP_PWD empty: /visu and /ovpn unreachable"
+fi
+
+# Apache démarré dès maintenant : page d'attente (« Cerebro démarre… ») pendant la suite du démarrage,
+# au lieu d'une connexion refusée. Il sera relancé à l'étape 10 s'il s'est arrêté.
+# EN: Apache started right now: waiting page during the rest of the start, instead of a refused connection.
+apache2ctl start > /dev/null 2>&1 || border_text "Apache: early start failed (no waiting page during the start)"
+
+# -----------------------------------------------------------------------------
+# 6. Tâches planifiées (crontab root régénérée à chaque démarrage)
+# 6. Scheduled jobs (root crontab regenerated on each start)
+# -----------------------------------------------------------------------------
+{
+    echo "# Généré par l'entrypoint - ne pas modifier (voir .env) / Generated by the entrypoint - do not edit (see .env)"
+    echo 'MAILTO=""'
+    # cron ne fournit que /usr/bin:/bin : sendmail (/usr/sbin) et les outils système seraient introuvables
+    # EN: cron only provides /usr/bin:/bin: sendmail (/usr/sbin) and system tools would not be found
+    echo 'SHELL=/bin/bash'
+    echo 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
+    # Scripts auto-update (un ou plusieurs, séparés par des virgules ou des espaces), lancés l'un après l'autre
+    # EN: auto-update scripts (one or more, comma or space separated), run one after the other
+    # AUTO_UPDATE_SCRIPT=none : aucune tâche auto-update (poste de développement) / no auto-update job (workstation)
+    # Lanceur chaque minute : planification de la page des systèmes (scripts téléversés ou de l'image), sinon celle du .env
+    # (AUTO_UPDATE_SCRIPT/DAY/TIME) ; une modification depuis la page s'applique sans redémarrer le conteneur.
+    # Sortie dans public/debs/log/cron_auto_update.log.
+    # EN: launcher every minute: systems page schedule (uploaded or image scripts), otherwise the .env one;
+    #     a change from the page applies without restarting the container. Output in public/debs/log/cron_auto_update.log.
+    [ "$AUTO_UPDATE_SCRIPT" = "none" ] || for script in $(printf '%s' "$AUTO_UPDATE_SCRIPT" | tr ',' ' '); do
+        [ -f "$APP_DIR/public/debs/$script" ] || [ -f "$APP_DIR/public/debs/auto-update.d/$script" ] \
+            || border_text "AUTO_UPDATE_SCRIPT: $APP_DIR/public/debs/$script not found" >&2
+    done
+    echo "* * * * * php /opt/cerebro-docker/bin/auto-update-tick.php >> /var/log/cerebro-auto-update-tick.log 2>&1"
+    # INTEGRITY_SUITES=auto (ou vide) : toutes les suites publiées, nouvelles distributions comprises / all published suites
+    if [ -z "$INTEGRITY_SUITES" ] || [ "$INTEGRITY_SUITES" = "auto" ]; then
+        echo "$(random_between 1 59) $(random_between 22 23) * * * /bin/bash /tools/check_repo_integrity.sh -q"
+    else
+        echo "$(random_between 1 59) $(random_between 22 23) * * * /bin/bash /tools/check_repo_integrity.sh -s $INTEGRITY_SUITES -q"
+    fi
+    echo "$(random_between 1 59) $(random_between 22 23) * * * /bin/bash /tools/sauv-cerebro.sh"
+    # Clés et certificats : renouvellement automatique (AC interne), alertes d'expiration par mail, état pour Cerebro
+    # EN: keys and certificates: automatic renewal (internal CA), expiry alerts by mail, status for Cerebro
+    echo "$(random_between 1 59) $(random_between 5 6) * * * /var/repo/cerebro-keys daily > /var/log/cerebro-keys-daily.log 2>&1"
+    # Mirroring apt-cacher-ng quotidien, même verrou que repo-manager.sh / Daily apt-cacher-ng mirroring, same lock as repo-manager.sh
+    # Journal général : recopie des événements en attente et rétention (JOURNAL_RETENTION_JOURS, 0 = illimitée)
+    # EN: general log: copy of pending events and retention (JOURNAL_RETENTION_JOURS, 0 = unlimited)
+    case "${JOURNAL_RETENTION_JOURS:-365}" in
+        *[!0-9]*) border_text "JOURNAL_RETENTION_JOURS=$JOURNAL_RETENTION_JOURS: integer expected, 365 used" >&2; retention=365 ;;
+        *) retention="${JOURNAL_RETENTION_JOURS:-365}" ;;
+    esac
+    echo "$(random_between 1 59) 4 * * * su -s /bin/bash www-data -c '$CONSOLE cerebro:journal:purger --jours=$retention --no-interaction' > /var/log/cerebro-journal.log 2>&1"
+    # Témoin : prouve que cron exécute bien les tâches (date de la dernière exécution) / Witness: proves that cron runs the jobs
+    echo "*/5 * * * * date '+\\%F \\%T' > /var/log/cron-heartbeat"
+    # Nuit : mirroring + préchauffage (nouvelles dépendances, paquets de référence et custom) + nettoyage du cache
+    # EN: night: mirroring + warm-up (new dependencies, reference and custom packages) + cache cleanup
+    echo "$(random_between 1 59) $(random_between 3 4) * * * /var/repo/repo-manager.sh -c --cerebro_action warm_nightly --distname - > /var/log/repo-manager-warm.log 2>&1"
+} | crontab -
+rm -f /etc/cron.hourly/acng-mirroring /etc/cron.daily/acng-mirroring /etc/cron.weekly/acng-mirroring
+echo "=> auto-update: $AUTO_UPDATE_SCRIPT, day(s) $AUTO_UPDATE_DAY at $(printf '%02d:%02d' "$AUTO_UPDATE_HOUR" "$AUTO_UPDATE_MINUTE")"
+# cron ignore un fichier de /etc/cron.d qui n'appartient pas à root (fichier monté depuis l'hôte)
+# EN: cron ignores a /etc/cron.d file not owned by root (file mounted from the host)
+[ -f /etc/cron.d/cerebro ] && chown root:root /etc/cron.d/cerebro && chmod 644 /etc/cron.d/cerebro
+# Même correction que dans l'image, au cas où (image plus ancienne) / Same fix as in the image, just in case (older image)
+sed -i 's/^\(session[[:space:]]\+required[[:space:]]\+pam_loginuid\.so\)/#\1/' /etc/pam.d/cron 2>/dev/null || true
+
+# -----------------------------------------------------------------------------
+# 7. Compte SSH local / Local SSH account
+# -----------------------------------------------------------------------------
+if ! id "$LOCAL_SSH_USER_LOGIN" > /dev/null 2>&1; then
+    useradd -m -s /bin/bash -G sudo "$LOCAL_SSH_USER_LOGIN"
+fi
+if [ -n "${LOCAL_SSH_USER_PASSWORD:-}" ]; then
+    echo "$LOCAL_SSH_USER_LOGIN:$LOCAL_SSH_USER_PASSWORD" | chpasswd
+fi
+chown -R "$LOCAL_SSH_USER_LOGIN": "/home/$LOCAL_SSH_USER_LOGIN"
+
+# -----------------------------------------------------------------------------
+# 8. Droits / Permissions
+# -----------------------------------------------------------------------------
+chmod 440 /etc/sudoers.d/www-data
+visudo -c > /dev/null || border_text "invalid sudoers (visudo -c)"
+chmod 644 /etc/apt-cacher-ng/acng.conf
+chown -R apt-cacher-ng: /var/cache/apt-cacher-ng
+mkdir -p /var/www/.ssh && chown -R www-data: /var/www/.ssh
+mkdir -p /tmp/symfony && touch /tmp/symfony/symfony_2_proxy.log && chmod 777 /tmp/symfony /tmp/symfony/symfony_2_proxy.log
+chown -R root: /tools && chmod 755 /tools/*.sh
+chown -R www-data: "$APP_DIR/var" "$APP_DIR/public"
+
+# -----------------------------------------------------------------------------
+# 9. Base de données : attente, sauvegarde, migrations, cache
+# 9. Database: wait, backup, migrations, cache
+# -----------------------------------------------------------------------------
+etat_demarrage 2
+export MYSQL_PWD="$CEREBRO_MYSQL_PASSWORD"   # évite le mot de passe en clair dans « ps » / keeps the password out of "ps"
+db_ready=0
+for i in $(seq 1 30); do
+    if mariadb-admin ping -h "$MARIADB_SERVER" -P "$MARIADB_PORT" -u "$CEREBRO_MYSQL_LOGIN" --silent 2> /dev/null; then
+        db_ready=1; break
+    fi
+    echo "Database $MARIADB_SERVER not ready yet ($i/30)..."
+    sleep 2
+done
+[ "$db_ready" -eq 1 ] || die "database $MARIADB_SERVER:$MARIADB_PORT unreachable"
+
+tables=$(mariadb -h "$MARIADB_SERVER" -P "$MARIADB_PORT" -u "$CEREBRO_MYSQL_LOGIN" -N -s \
+         -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$CEREBRO_MYSQL_DB'")
+etat_demarrage 3
+if [ "${tables:-0}" -ge 1 ]; then
+    mkdir -p "$MYSQL_BACKUP_DIR"
+    dump="$MYSQL_BACKUP_DIR/$(date +%Y%m%d_%H%M%S).sql.gz"
+    echo "=> Database backup before migration: $dump"
+    if mariadb-dump -h "$MARIADB_SERVER" -P "$MARIADB_PORT" -u "$CEREBRO_MYSQL_LOGIN" \
+           --single-transaction --quick --routines --events "$CEREBRO_MYSQL_DB" | gzip > "$dump" \
+       && [ "${PIPESTATUS[0]}" -eq 0 ]; then
+        # Rotation : on garde les MYSQL_BACKUP_RETENTION derniers dumps / Rotation: the last MYSQL_BACKUP_RETENTION dumps are kept
+        ls -1t "$MYSQL_BACKUP_DIR"/*.sql.gz | tail -n +$(( MYSQL_BACKUP_RETENTION + 1 )) | xargs -r rm --
+    else
+        rm -f "$dump"
+        die "database backup failed: migrations not run"
+    fi
+fi
+unset MYSQL_PWD
+
+cd "$APP_DIR" || die "folder $APP_DIR missing"
+etat_demarrage 4
+# Reprise de l'historique des migrations de l'ancienne version (Symfony 4.4) si besoin / Recovery of the migration history of the old version (Symfony 4.4) if needed
+su -s /bin/bash www-data -c "$CONSOLE cerebro:migrations:reprise --no-interaction" \
+    || die "cannot recover the migration history (see the message above)"
+su -s /bin/bash www-data -c "$CONSOLE doctrine:migrations:migrate --no-interaction --allow-no-migration" \
+    || die "doctrine:migrations:migrate failed"
+etat_demarrage 5
+su -s /bin/bash www-data -c "$CONSOLE cache:clear --no-interaction" \
+    || border_text "cache:clear failed"
+
+# Premier administrateur global (CEREBRO_ADMIN_*) : créé s'il n'existe pas, rétabli s'il a été
+# désactivé. Le mot de passe passe par l'environnement (jamais en argument ni dans .env.local).
+# EN: first global administrator (CEREBRO_ADMIN_*): created if missing, restored if it was
+#     disabled. The password goes through the environment (never as an argument nor in .env.local).
+su -s /bin/bash -w CEREBRO_ADMIN_LOGIN,CEREBRO_ADMIN_PASSWORD,CEREBRO_ADMIN_NOM,CEREBRO_ADMIN_RESET_PASSWORD \
+   www-data -c "$CONSOLE cerebro:admin:init --no-interaction" \
+    || border_text "First administrator: failed (see the message above)"
+unset CEREBRO_ADMIN_PASSWORD
+
+# -----------------------------------------------------------------------------
+# 10. Démarrage des services puis surveillance
+# 10. Service start then monitoring
+# -----------------------------------------------------------------------------
+mkdir -p /run/php /run/sshd
+start_all() {
+    # exim4 lancé directement ne se détache pas du terminal (bloquait la suite) : script d'init
+    # EN: exim4 started directly does not detach from the terminal (blocked the rest): init script
+    svc_start "exim4 -bd"              service exim4 start
+    svc_start "php-fpm: master"        /usr/sbin/php-fpm$PHP_VERSION --daemonize
+    svc_start "apache2 -k start"       apache2ctl start
+    svc_start "/usr/sbin/sshd"         /usr/sbin/sshd
+    svc_start "apt-cacher-ng"          service apt-cacher-ng start
+    svc_start "/usr/sbin/cron"         /usr/sbin/cron
+}
+etat_demarrage 6
+start_all
+# Fin du mode démarrage : Cerebro répond normalement, la page d'attente se recharge toute seule
+# EN: end of the start mode: Cerebro answers normally, the waiting page reloads by itself
+rm -f /run/cerebro/demarrage
+etat_demarrage 6 pret
+rm -f /var/log/exim4/paniclog
+# État des clés et certificats pour Cerebro (après le démarrage d'Apache : certificat réellement servi)
+# EN: keys and certificates status for Cerebro (after Apache start: certificate actually served)
+( sleep 5; /var/repo/cerebro-keys status > /dev/null 2>&1 ) &
+
+border_text "Container started: `date`"
+
+trap 'border_text "Stop requested"; apache2ctl graceful-stop; exit 0' TERM INT
+while true; do
+    sleep 60 &
+    wait $!
+    start_all
+done

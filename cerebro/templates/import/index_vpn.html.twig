@@ -1,0 +1,60 @@
+{% extends 'base.html.twig' %}
+
+{% block titre_barre %}<h1 class="m-0">{{ 'Importation des configurations VPN & Proxy :'|trans }}</h1>{% endblock %}
+
+{% block title %}{{ 'Importation des VPN'|trans }}{% endblock %}
+
+{% block body %}
+
+<a href="{{ path('vpn_index') }}" class="btn btn-success btn-icon-split btn-sm">
+  <span class="icon text-white-50">
+    <i class="fas fa-network-wired"></i>
+  </span>
+  <span class="text">{{ 'Liste VPN'|trans }}</span></a>
+
+<h1 class="d-lg-none">{{ 'Importation des configurations VPN & Proxy :'|trans }}</h1>
+{% for util in nv_proxyvpn %}
+        - {{ util }}<BR>
+{% else %}
+      {{ 'Pas de configuration VPN & Proxy à importer'|trans }}
+{% endfor %}
+
+<h1>{{ 'Erreur d\'importation des configurations VPN & Proxy (pas d\'ID utilisateur)'|trans }}</h1>
+
+{% for util in err_proxyvpn %}
+        - {{ util }}<BR>
+{% else %}
+      {{ 'Pas de configuration VPN & Proxy à importer'|trans }}
+{% endfor %}
+
+<h1>{{ 'Importation des configurations VPN :'|trans }}</h1>
+{% for util in nv_openvpn %}
+        - {{ util }}<BR>
+{% else %}
+      {{ 'Pas de configuration VPN à importer'|trans }}
+{% endfor %}
+
+<h1>{{ 'Erreur d\'importation des configurations VPN (pas d\'ID utilisateur)'|trans }}</h1>
+
+{% for util in err_openvpn %}
+        - {{ util }}<BR>
+{% else %}
+      {{ 'Pas de configuration VPN à importer'|trans }}
+{% endfor %}
+
+<h1>{{ 'Importation des configurations Proxy :'|trans }}</h1>
+{% for util in nv_proxy %}
+        - {{ util }}<BR>
+{% else %}
+      {{ 'Pas de configuration VPN à importer'|trans }}
+{% endfor %}
+
+<h1>{{ 'Erreur d\'importation des configurations Proxy (pas d\'ID utilisateur)'|trans }}</h1>
+
+{% for util in err_proxy %}
+        - {{ util }}<BR>
+{% else %}
+      {{ 'Pas de configuration VPN à importer'|trans }}
+{% endfor %}
+
+{% endblock %}

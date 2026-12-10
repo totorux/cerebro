@@ -1,0 +1,14 @@
+{% extends 'base.html.twig' %}
+
+{% block titre_barre %}<h1 class="m-0">{{ 'Edit Certificate'|trans }}</h1>{% endblock %}
+
+{% block title %}{{ 'Edit Certificate'|trans }}{% endblock %}
+
+{% block body %}
+    <h1 class="d-lg-none">{{ 'Edit Certificate'|trans }}</h1>
+    {{ include('certificate/_form.html.twig', {'button_label': 'Mettre à jour'}) }}
+
+    <a href="{{ path('certificate_index') }}">{{ 'back to list'|trans }}</a>
+
+    {{ include('certificate/_delete_form.html.twig') }}
+{% endblock %}

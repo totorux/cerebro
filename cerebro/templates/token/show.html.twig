@@ -1,0 +1,53 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Token : %numserie%'|trans({'%numserie%': token.numSerie}) }}{% endblock %}
+{% block titre_table %}
+{{ 'Token : %numserie%'|trans({'%numserie%': token.numSerie}) }}
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('token_edit', {'id': token.id}) }}" class="btn btn-primary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-edit"></i>
+ </span>
+</a>
+<a href="{{ path('token_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+    <table class="table">
+        <tbody>
+            <tr>
+                <th>{{ 'Modèle'|trans }}</th>
+                <td>{{ token.model }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Numéro et numéro de série'|trans }}</th>
+                <td>{{ token.numSerie }}</td>
+            </tr>
+            <tr>
+                <th>U2f</th>
+                <td>{{ token.u2f }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Luks'|trans }}</th>
+                <td>{{ token.luks }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Date de création'|trans }}</th>
+                <td>{{ token.ceatedAt ? token.ceatedAt|date('Y-m-d H:i:s') : '' }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Date d\'expiration'|trans }}</th>
+                <td>{{ token.expireAt ? token.expireAt|date('Y-m-d H:i:s') : '' }}</td>
+            </tr>
+        </tbody>
+    </table>
+    <div align=right >
+      {{ include('token/_delete_form.html.twig') }}
+    </div>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}{{ 'GestionsRep'|trans }}{% endblock %}
+
+{% block body %}
+    <h1>{{ 'GestionsRep'|trans }}</h1>
+
+    <table class="table">
+        <tbody>
+            <tr>
+                <th>{{ 'Id'|trans }}</th>
+                <td>{{ gestions_rep.id }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Repo'|trans }}</th>
+                <td>{{ gestions_rep.Repo }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Statut'|trans }}</th>
+                <td>{{ (gestions_rep.Status ? 'Oui' : 'Non')|trans }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <a href="{{ path('gestions_rep_index') }}">{{ 'back to list'|trans }}</a>
+
+    <a href="{{ path('gestions_rep_edit', {'id': gestions_rep.id}) }}">{{ 'edit'|trans }}</a>
+
+    {{ include('gestions_rep/_delete_form.html.twig') }}
+{% endblock %}

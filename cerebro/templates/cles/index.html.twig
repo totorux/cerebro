@@ -1,0 +1,400 @@
+{% extends 'base.html.twig' %}
+{% import 'cles/_macros.html.twig' as m %}
+
+{% block title %}CEREBRO : {{ 'Clés et certificats du serveur'|trans }}{% endblock %}
+{% block meta %}{% if en_cours %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+
+{% block titre_barre %}
+<h1 class="m-0">{{ 'Clés et certificats du serveur'|trans }}</h1>
+<span class="text-body-secondary ms-2 text-truncate">{{ 'Certificat HTTPS, clé des dépôts, clé SSH et paquet cerebro-keyring des postes'|trans }}</span>
+{% endblock %}
+
+{% block body %}
+{% set peut_modifier = is_granted('OUTIL_MODIFICATION', 'certificats.serveur') %}
+{% set rot = etat.rotation ?? null %}
+{% set phases = {preparation: 'Préparation'|trans, diffusion: 'Diffusion'|trans, bascule: 'Bascule faite'|trans} %}
+{% set evenements = {preparation: 'Préparation', diffusion: 'Diffusion', bascule: 'Bascule faite', termine: 'Terminée', annule: 'Annulée',
+  urgence: 'Urgence', built: 'Paquet construit', init: 'Création du paquet', 'ca-created': 'AC interne créée', renouvellement: 'Renouvellement',
+  'renouvellement-auto': 'Renouvellement automatique', 'ancre-ajoutee': 'Autorité ajoutée', 'ancre-retiree': 'Autorité retirée', rotation: 'Changement de clé'} %}
+<style>
+  .cles .card { margin-bottom: 1rem; }
+  .cles .card-header { padding: .45rem .85rem; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+  .cles .card-header::after { display: none; }
+  .cles .card-title { font-size: 1rem; margin: 0; flex: 1 1 auto; }
+  .cles .cles-entete { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin-left: auto; }
+  .cles .cles-entete .form-select { width: auto; }
+  .cles .card-body { padding: .6rem .85rem; container-type: inline-size; }
+  .cles table.cles-table td, .cles table.cles-table th { padding: .25rem .5rem; vertical-align: middle; font-size: .85rem; }
+  .cles .cles-empreinte { font-size: .8rem; }
+  .cles dl.cles-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .15rem .9rem; margin: 0; font-size: .875rem; }
+  @container (min-width: 620px) { .cles dl.cles-dl.cles-2col { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); } }
+  .cles dl.cles-dl dt { font-weight: 600; color: var(--bs-secondary-color); }
+  .cles dl.cles-dl dd { margin: 0; overflow-wrap: anywhere; }
+  .cles .cles-etapes { display: flex; gap: .35rem; flex-wrap: wrap; margin-bottom: .5rem; }
+  .cles .cles-etapes .badge { font-weight: 500; }
+  .cles .cles-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+  .cles .cles-replis { display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; align-items: flex-start; margin-top: .5rem; }
+  .cles .cles-replis > details { margin: 0 !important; }
+  .cles .cles-replis > details[open] { flex-basis: 100%; }
+  .cles .cles-replis summary { font-size: .875rem; }
+  .cles .cles-pastilles { display: flex; flex-wrap: wrap; gap: .2rem .9rem; }
+  .cles td.cles-detail { word-break: break-all; }
+  .cles pre.cles-journal { max-height: 18rem; overflow: auto; font-size: .78rem; background: var(--bs-tertiary-bg); padding: .5rem; border-radius: .35rem; }
+</style>
+<div class="cles">
+
+  {# ------------------------------------------------------------- Opération en cours / dernière #}
+  {% if operation %}
+    {% set libelles_etat = {starting: 'en démarrage'|trans, running: 'en cours'|trans, ok: 'terminée'|trans, error: 'en erreur'|trans, interrompu: 'interrompue'|trans} %}
+    {% set couleur = {starting: 'info', running: 'info', ok: 'success', error: 'danger', interrompu: 'warning'}[operation.state] ?? 'secondary' %}
+    {% if afficher_operation %}
+    <div class="alert alert-{{ couleur }} d-flex align-items-start gap-2">
+      {% if en_cours %}<span class="spinner-border spinner-border-sm mt-1" role="status"></span>{% else %}<i class="fas fa-info-circle mt-1"></i>{% endif %}
+      <div class="flex-fill">
+        <strong>{{ 'Opération %action% %etat%'|trans({'%action%': operation.action, '%etat%': libelles_etat[operation.state] ?? operation.state}) }}</strong>
+        {% if operation.by ?? false %}<span class="small text-body-secondary">— {{ operation.by }}</span>{% endif %}
+        {% if operation.message ?? false %}<div class="small">{{ operation.message }}</div>{% endif %}
+        {% if journal %}
+        <details class="mt-1" {{ operation.state in ['error', 'interrompu'] ? 'open' }}>
+          <summary class="small">{{ 'Journal de l\'opération'|trans }}</summary>
+          <pre class="cles-journal mb-0 mt-1">{{ journal }}</pre>
+        </details>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+  {% endif %}
+
+  {# ------------------------------------------------------------- Points d'attention #}
+  {% set deja = [] %}
+  {% for a in alertes %}
+    {% set texte = a.texte|trans(a.params|map(v => v|trans)) %}
+    {% if texte not in deja %}{% set deja = deja|merge([texte]) %}
+    <div class="alert alert-{{ a.niveau }} py-2 mb-2"><i class="fas fa-exclamation-triangle me-1"></i>{{ texte }}</div>
+    {% endif %}
+  {% endfor %}
+
+  <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+    <form method="post" action="{{ path('cles_rafraichir') }}" onsubmit="return confirm('{{ 'Recalculer l\'état des clés et certificats ?'|trans|e('js') }}');">
+      <input type="hidden" name="_token" value="{{ csrf_token('cles') }}">
+      <button class="btn btn-sm btn-outline-secondary" {{ en_cours ? 'disabled' }}><i class="fas fa-sync-alt me-1"></i>{{ 'Actualiser l\'état'|trans }}</button>
+    </form>
+    {% if etat %}<span class="small text-body-secondary">{{ 'État calculé le %date%'|trans({'%date%': etat.generated|date('d/m/Y H:i')}) }}</span>{% endif %}
+    {% if operation and not afficher_operation %}
+      <details class="small">
+        <summary class="text-body-secondary">{{ 'Dernière opération : %action% (%etat%)'|trans({'%action%': operation.action, '%etat%': ({ok: 'terminée'|trans, error: 'en erreur'|trans, interrompu: 'interrompue'|trans}[operation.state] ?? operation.state)}) }}</summary>
+        {% if operation.message ?? false %}<div>{{ operation.message }}</div>{% endif %}
+        {% if journal %}<pre class="cles-journal mb-0 mt-1">{{ journal }}</pre>{% endif %}
+      </details>
+    {% endif %}
+    <a href="{{ path('cles_postes') }}" class="btn btn-sm btn-outline-primary ms-auto"><i class="fas fa-laptop me-1"></i>{{ 'Postes et versions'|trans }}</a>
+    <a href="{{ path('cles_chiffrement_mdp') }}" class="btn btn-sm btn-outline-primary"><i class="fas fa-user-lock me-1"></i>{{ 'Chiffrement des mots de passe'|trans }}</a>
+  </div>
+
+  {% if not etat %}
+    <div class="callout callout-info">
+      {{ 'L\'état des clés et certificats n\'a pas encore été calculé (il l\'est au démarrage du conteneur et chaque nuit).'|trans }}
+      {{ 'Utilisez « Actualiser l\'état ».'|trans }}
+    </div>
+  {% else %}
+
+  {% if rot %}
+  <div class="callout callout-{{ rot.emergency ? 'danger' : 'info' }}">
+    <strong>{{ (rot.emergency ? 'Renouvellement d\'urgence en cours' : 'Rotation en cours')|trans }} — {{ rot.type|upper }}</strong>
+    — {{ 'étape « %etape% »'|trans({'%etape%': phases[rot.phase] ?? rot.phase}) }}, {{ 'commencée le %date%'|trans({'%date%': rot.started|date('d/m/Y H:i')}) }}
+    {% if rot.reason ?? false %}<div class="small">{{ 'Motif :'|trans }} {{ rot.reason }}</div>{% endif %}
+  </div>
+  {% endif %}
+
+  <div class="row">
+  <div class="col-xxl-6">
+
+  {# ============================================================ Paquet cerebro-keyring #}
+  {% set p = etat.package %}
+  <div class="card card-outline card-primary">
+    <div class="card-header">
+      <h3 class="card-title"><i class="fas fa-box me-2"></i>{{ 'Paquet cerebro-keyring des postes'|trans }}</h3>
+      {% if p and peut_modifier %}
+      <div class="cles-entete">
+        <form method="post" action="{{ path('cles_depots_custom') }}" class="d-inline" onsubmit="return confirm('{{ 'Mettre à jour les dépôts custom testing de toutes les distributions ?'|trans|e('js') }}');"><input type="hidden" name="_token" value="{{ csrf_token('cles') }}"><input type="hidden" name="branche" value="testing">
+          <button class="btn btn-sm btn-primary" title="{{ 'Mettre à jour les dépôts custom testing'|trans }}"><i class="fas fa-archive me-1"></i>{{ 'Mettre à jour testing'|trans }}</button></form>
+        {{ m.bouton('keyring-build', 'Reconstruire'|trans, {classe: 'btn-outline-secondary', icone: 'fa-redo', desactive: en_cours}) }}
+      </div>
+      {% endif %}
+    </div>
+    <div class="card-body">
+      {% if not p %}
+        <p class="small">{{ 'Le paquet n\'existe pas encore. La version 1 reprend l\'existant (clé GPG actuelle des dépôts, autorité du certificat actuel) : elle ne change rien pour les postes.'|trans }}</p>
+        {% if peut_modifier %}{{ m.bouton('init', 'Créer cerebro-keyring 1 (reprend l\'existant)'|trans, {icone: 'fa-box', desactive: en_cours}) }}{% endif %}
+      {% else %}
+        <dl class="cles-dl cles-2col mb-2">
+          <dt>{{ 'Version'|trans }}</dt><dd><strong>{{ p.version }}</strong> · {{ p.built|date('d/m/Y H:i') }}
+            {% if etat.package_pending_change %}<span class="badge text-bg-warning ms-1">{{ 'contenu modifié depuis'|trans }}</span>{% endif %}</dd>
+          <dt>{{ 'Clés GPG'|trans }}</dt><dd>{% for f in p.gpg %}{{ m.empreinte(f) }} {% endfor %}</dd>
+          <dt>{{ 'Autorités'|trans }}</dt><dd>{% for t in p.trust %}<span class="badge text-bg-light border me-1">{{ t.subject }}</span>{% else %}<span class="text-danger">{{ 'aucune'|trans }}</span>{% endfor %}</dd>
+          <dt>{{ 'Dépôts'|trans }}</dt><dd>
+            {% if depots %}
+            <div class="cles-pastilles">
+            {% for d in depots %}
+              <span><span class="text-body-secondary">{{ d.codename }}</span>
+              {% for b in ['testing', 'stable'] %}
+                {% set r = attribute(d, b) %}
+                {{ b }} {% if r is null %}—{% elseif r.keyring_version is null %}<span class="badge text-bg-secondary">{{ 'absent'|trans }}</span>{% else %}<span class="badge text-bg-{{ r.keyring_version == p.version ~ '' ? 'success' : 'warning' }}">{{ r.keyring_version }}</span>{% endif %}
+              {% endfor %}</span>
+            {% endfor %}
+            </div>
+            {% else %}{{ p.published ? p.published|join(', ') : '—' }}{% endif %}
+          </dd>
+        </dl>
+        {{ m.adoption(adoption) }}
+        {% if peut_modifier %}
+        <div class="small text-body-secondary">{{ 'Publication en stable : bascule testing → stable des dépôts custom,'|trans }} <a href="{{ path('gestions_rep_index') }}">{{ 'gestion des dépôts'|trans }}</a></div>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+
+  {# ============================================================ Certificat HTTPS #}
+  {% set h = etat.https %}
+  <div class="card card-outline card-success">
+    <div class="card-header">
+      <h3 class="card-title"><i class="fas fa-lock me-2"></i>{{ 'Certificat HTTPS de Cerebro'|trans }}</h3>
+      {% if peut_modifier and not rot %}
+      <div class="cles-entete">
+        <form method="post" action="{{ path('cles_action') }}" class="d-inline-flex flex-wrap gap-2 align-items-center" onsubmit="return confirm('{{ 'Préparer un nouveau certificat ? Rien ne change pour les postes à cette étape.'|trans|e('js') }}');">
+          <input type="hidden" name="_token" value="{{ csrf_token('cles') }}"><input type="hidden" name="action" value="https-prepare">
+          <select name="mode" class="form-select form-select-sm" title="{{ 'Émetteur du nouveau certificat'|trans }}">
+            <option value="ca">{{ 'AC interne'|trans }}</option>
+            <option value="selfsigned">{{ 'Auto-signé'|trans }}</option>
+          </select>
+          {{ m.hachage(h.digest_default ?? 'sha256', h.digests ?? []) }}
+          <button class="btn btn-sm btn-primary" title="{{ 'Préparer un nouveau certificat'|trans }}" {{ en_cours ? 'disabled' }}><i class="fas fa-plus me-1"></i>{{ 'Préparer'|trans }}</button>
+        </form>
+        {% if h.issuer_type == 'interne' %}
+          {{ m.bouton('https-renew', 'Renouveler'|trans, {classe: 'btn-outline-success', icone: 'fa-redo', confirmation: 'Renouveler le certificat (AC interne, sans impact pour les postes) ?'|trans, desactive: en_cours}) }}
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+    <div class="card-body">
+      {% if h.active %}
+        {% set types = {interne: 'AC interne de Cerebro'|trans, 'auto-signe': 'auto-signé'|trans, entreprise: 'AC de l\'entreprise'|trans} %}
+        <dl class="cles-dl cles-2col mb-2">
+          <dt>{{ 'Sujet'|trans }}</dt><dd>{{ h.active.subject }} <span class="badge text-bg-light border">{{ types[h.issuer_type] ?? h.issuer_type }}</span></dd>
+          <dt>{{ 'Validité'|trans }}</dt><dd>{{ m.date(h.active.not_before) }} → {{ m.date(h.active.not_after) }} {{ m.jours(h.active.days_left) }}
+            {% if h.issuer_type == 'interne' %}<i class="fas fa-sync-alt text-body-secondary small" title="{{ '(renouvelé automatiquement %n% j avant)'|trans({'%n%': h.renew_days}) }}"></i>{% endif %}</dd>
+          {% if h.active.issuer != h.active.subject %}
+          <dt>{{ 'Émis par'|trans }}</dt><dd>{{ h.active.issuer }}</dd>
+          {% endif %}
+          {% if h.active.san and not (h.active.san|length == 1 and h.active.san[0] in [h.active.subject, 'DNS:' ~ h.active.subject]) %}
+          <dt>{{ 'Noms couverts'|trans }}</dt><dd class="small">{{ h.active.san|join(', ') }}</dd>
+          {% endif %}
+          <dt>{{ 'Signature'|trans }}</dt><dd>{{ h.active.signature ?? '—' }} · {{ h.active.key }} {% if h.key_match is same as(false) %}<span class="badge text-bg-danger">{{ 'ne correspond pas'|trans }}</span>{% endif %}</dd>
+          <dt>{{ 'Empreinte'|trans }}</dt><dd>{{ m.empreinte(h.active.sha256) }}</dd>
+          <dt>{{ 'Apache'|trans }}</dt><dd>{% if h.served_matches is null %}<span class="text-body-secondary">{{ 'non vérifié'|trans }}</span>{% elseif h.served_matches %}<i class="fas fa-check text-success"></i> {{ 'identique'|trans }}{% else %}<span class="badge text-bg-danger">{{ 'différent : rechargement nécessaire'|trans }}</span>{% endif %}</dd>
+          <dt>{{ 'Postes'|trans }}</dt><dd>{% if h.anchored %}<i class="fas fa-check text-success"></i> {{ 'autorité dans cerebro-keyring'|trans }}{% else %}<span class="badge text-bg-warning">{{ 'aucune autorité du paquet ne le valide'|trans }}</span>{% endif %}</dd>
+        </dl>
+      {% else %}
+        <div class="alert alert-danger py-2">{{ 'Aucun certificat HTTPS trouvé.'|trans }}</div>
+      {% endif %}
+
+      {% if h.pending %}
+        <div class="border rounded p-2 mb-2 small"><strong>{{ 'Nouveau certificat en attente'|trans }}</strong> : {{ h.pending.subject }} — {{ h.pending.issuer }}, {{ h.pending.signature is defined and h.pending.signature ? h.pending.signature ~ ',' }} {{ m.date(h.pending.not_after) }} {{ m.empreinte(h.pending.sha256) }}</div>
+      {% endif %}
+
+      {% if peut_modifier and rot and rot.type == 'https' %}
+        <div class="cles-etapes">{% for ph, lib in phases %}<span class="badge {{ ph == rot.phase ? 'text-bg-primary' : 'text-bg-light border' }}">{{ loop.index }}. {{ lib }}</span>{% endfor %}</div>
+        {% if rot.phase == 'diffusion' %}{{ m.adoption(adoption) }}{% endif %}
+        <div class="cles-actions">
+          {% if rot.phase == 'preparation' %}
+            {% if rot.transparent %}
+              {{ m.bouton('https-switch', 'Activer le nouveau certificat'|trans, {classe: 'btn-success', icone: 'fa-exchange-alt', confirmation: 'Le nouveau certificat est déjà reconnu par les postes. L\'activer maintenant ?'|trans, desactive: en_cours}) }}
+            {% else %}
+              {{ m.bouton('https-diffuse', 'Diffuser l\'autorité aux postes'|trans, {icone: 'fa-paper-plane', desactive: en_cours}) }}
+            {% endif %}
+            {{ m.bouton('https-abort', 'Annuler'|trans, {classe: 'btn-outline-secondary', desactive: en_cours}) }}
+          {% elseif rot.phase == 'diffusion' %}
+            {{ m.bascule('https-switch', 'Activer le nouveau certificat'|trans, adoption) }}
+            {{ m.bouton('https-abort', 'Annuler'|trans, {classe: 'btn-outline-secondary', desactive: en_cours}) }}
+          {% elseif rot.phase == 'bascule' %}
+            {{ m.bouton('https-cleanup', 'Terminer (retirer l\'ancienne autorité)'|trans, {classe: 'btn-success', icone: 'fa-flag-checkered', desactive: en_cours}) }}
+          {% endif %}
+        </div>
+      {% endif %}
+
+      <div class="cles-replis">
+        {% if peut_modifier and not rot %}
+        <details>
+          <summary>{{ 'Déposer le certificat de l\'entreprise'|trans }}</summary>
+          <form method="post" action="{{ path('cles_depot') }}" enctype="multipart/form-data" class="border rounded p-2 mt-2" onsubmit="return confirm('{{ 'Vérifier ces fichiers et préparer le certificat de l\'entreprise ?'|trans|e('js') }}');">
+            <input type="hidden" name="_token" value="{{ csrf_token('cles') }}"><input type="hidden" name="usage" value="https">
+            <div class="row g-2 align-items-end">
+              <div class="col-md-3"><label class="form-label small mb-0">{{ 'Certificat (PEM)'|trans }}</label><input type="file" name="cert" class="form-control form-control-sm" required></div>
+              <div class="col-md-3"><label class="form-label small mb-0">{{ 'Clé privée (PEM)'|trans }}</label><input type="file" name="key" class="form-control form-control-sm" required></div>
+              <div class="col-md-3"><label class="form-label small mb-0">{{ 'Chaîne (facultatif)'|trans }}</label><input type="file" name="chain" class="form-control form-control-sm"></div>
+              <div class="col-md-3"><button class="btn btn-sm btn-primary w-100" {{ en_cours ? 'disabled' }}>{{ 'Vérifier et préparer'|trans }}</button></div>
+            </div>
+            <div class="small text-body-secondary mt-1">{{ 'Les fichiers sont vérifiés (clé, dates, nom) puis effacés du dossier de dépôt.'|trans }}</div>
+          </form>
+        </details>
+        {{ m.urgence('https-emergency', 'Urgence : clé du certificat compromise'|trans,
+          'Nouvelle clé et nouveau certificat immédiatement. Avec l\'AC interne (ou un certificat de l\'entreprise reconnu), aucune coupure ; sinon la nouvelle autorité est diffusée tout de suite. Pour un certificat de l\'entreprise, déposez le nouveau.'|trans, h.issuer_type == 'entreprise',
+          {defaut: h.active.digest ?? h.digest_default ?? 'sha256', liste: h.digests ?? []}) }}
+        {% endif %}
+        <details>
+          <summary>{{ 'Autorités diffusées aux postes (%n%)'|trans({'%n%': etat.trust|length}) }}</summary>
+          <table class="table table-sm cles-table mb-1 mt-1">
+            <tbody>
+            {% for t in etat.trust %}
+              <tr><td>{{ t.subject }}</td><td>{{ m.date(t.not_after) }} {{ m.jours(t.days_left) }}</td><td>{{ m.empreinte(t.sha256) }}</td>
+                <td class="text-end">{% if peut_modifier and not rot %}{{ m.bouton('trust-remove', 'Retirer'|trans, {classe: 'btn-outline-danger', champs: {name: t.name}, confirmation: 'Retirer cette autorité du paquet ?'|trans, desactive: en_cours}) }}{% endif %}</td></tr>
+            {% else %}
+              <tr><td class="text-body-secondary">{{ 'Aucune'|trans }}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+          {% if h.ca %}<div class="small text-body-secondary mb-1">{{ 'AC interne de Cerebro :'|trans }} {{ h.ca.signature is defined and h.ca.signature ? h.ca.signature ~ ',' }} {{ m.date(h.ca.not_after) }} {{ m.jours(h.ca.days_left) }} {{ m.empreinte(h.ca.sha256) }}</div>{% endif %}
+          {% if peut_modifier and not rot %}
+          <form method="post" action="{{ path('cles_depot') }}" enctype="multipart/form-data" class="d-flex gap-2 mt-1 align-items-center" onsubmit="return confirm('{{ 'Ajouter cette autorité au paquet cerebro-keyring ?'|trans|e('js') }}');">
+            <input type="hidden" name="_token" value="{{ csrf_token('cles') }}"><input type="hidden" name="usage" value="ca"><input type="hidden" name="label" value="entreprise">
+            <label class="small text-nowrap mb-0">{{ 'Ajouter une autorité (AC de l\'entreprise)'|trans }}</label>
+            <input type="file" name="ca" class="form-control form-control-sm" required>
+            <button class="btn btn-sm btn-primary" {{ en_cours ? 'disabled' }}>{{ 'Ajouter'|trans }}</button>
+          </form>
+          {% endif %}
+        </details>
+      </div>
+    </div>
+  </div>
+
+  {# ============================================================ Historique #}
+  <div class="card card-outline card-light">
+    <div class="card-header"><h3 class="card-title"><i class="fas fa-history me-2"></i>{{ 'Historique'|trans }}</h3>
+      {% if etat.history|length > 4 %}<a href="{{ path('app_log_index') }}" class="small ms-auto">{{ 'Tout l\'historique (journal d\'utilisation)'|trans }}</a>{% endif %}</div>
+    <div class="card-body p-0">
+      <table class="table table-sm cles-table mb-0">
+        <tbody>
+        {# Les 4 derniers événements ; la suite est dans le journal d'utilisation / The last 4 events; the rest is in the global log #}
+        {% for e in etat.history|slice(0, 4) %}
+          <tr><td class="small text-nowrap">{{ e.date|date('d/m/Y H:i') }}</td><td><span class="badge text-bg-light border">{{ e.type|upper }}</span></td><td>{{ (evenements[e.event] ?? e.event)|trans }}</td><td class="small text-body-secondary cles-detail">{% for mot in e.detail|split(' ') %}{{ mot matches '/^[0-9A-Fa-f:]{16,}$/' ? m.empreinte(mot) : mot }} {% endfor %}</td><td class="small">{{ e.by }}</td></tr>
+        {% else %}
+          <tr><td class="text-body-secondary p-2">{{ 'Aucun événement.'|trans }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  </div>
+  <div class="col-xxl-6">
+
+  {# ============================================================ Clé GPG des dépôts #}
+  {% set g = etat.gpg %}
+  <div class="card card-outline card-warning">
+    <div class="card-header">
+      <h3 class="card-title"><i class="fas fa-key me-2"></i>{{ 'Clé GPG des dépôts custom'|trans }}</h3>
+      {% if peut_modifier and not rot %}
+      <div class="cles-entete">
+        {{ m.bouton('gpg-prepare', 'Préparer une nouvelle clé'|trans, {icone: 'fa-plus', confirmation: 'Créer une nouvelle clé GPG (expiration : %exp%) ? Rien ne change pour les postes à cette étape.'|trans({'%exp%': g.expire_default}), desactive: en_cours}) }}
+      </div>
+      {% endif %}
+    </div>
+    <div class="card-body">
+      {% set roles = {signe: ['signe les dépôts'|trans, 'primary'], paquet: ['dans le paquet'|trans, 'info'], nouvelle: ['nouvelle'|trans, 'success'], ancienne: ['ancienne'|trans, 'secondary']} %}
+      <table class="table table-sm cles-table mb-2">
+        <thead><tr><th>{{ 'Clé'|trans }}</th><th>{{ 'Créée'|trans }}</th><th>{{ 'Expiration'|trans }}</th><th></th></tr></thead>
+        <tbody>
+        {% for k in g.keys %}
+          <tr class="{{ k.revoked ? 'text-decoration-line-through text-body-secondary' }}">
+            <td>{{ m.empreinte(k.fpr) }} <span class="small text-body-secondary">{{ k.uid }}</span></td>
+            <td>{{ m.date(k.created) }}</td>
+            <td>{{ m.jours(k.days_left) }}</td>
+            <td>{% for r in k.roles %}<span class="badge text-bg-{{ roles[r][1] ?? 'light' }} me-1">{{ roles[r][0] ?? r }}</span>{% endfor %}
+              {% if not k.secret %}<span class="badge text-bg-light border">{{ 'publique seule'|trans }}</span>{% endif %}
+              {% if k.revocation_cert %}<i class="fas fa-file-signature text-body-secondary" title="{{ 'Certificat de révocation conservé'|trans }}"></i>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <table class="table table-sm cles-table mb-1">
+        <thead><tr><th>{{ 'Dépôt custom'|trans }}</th><th>{{ 'Signé par'|trans }}</th><th>{{ 'Cohérent'|trans }}</th></tr></thead>
+        <tbody>
+        {% for r in g.repos %}
+          <tr><td>{{ r.branch }} / {{ r.family }} / {{ r.codename }}</td>
+            <td>{% for f in r.signed_by %}{{ m.empreinte(f) }} {% else %}<span class="text-danger">{{ 'non signé'|trans }}</span>{% endfor %}
+                {% for u in r.unknown_signers %}<span class="badge text-bg-warning">{{ 'inconnue'|trans }} {{ u }}</span>{% endfor %}</td>
+            <td>{% if r.consistent %}<i class="fas fa-check text-success"></i>{% else %}<i class="fas fa-times text-danger"></i>{% endif %}</td></tr>
+        {% else %}
+          <tr><td class="text-body-secondary" colspan="3">{{ 'Aucun dépôt custom trouvé.'|trans }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% if g.pubkey_file %}<div class="small text-body-secondary">{{ 'Clé publique diffusée (%fichier%) :'|trans({'%fichier%': g.pubkey_file}) }} {% for f in g.pubkey_fprs %}{{ m.empreinte(f) }} {% endfor %}</div>{% endif %}
+
+      {% if peut_modifier %}
+      {% if rot and rot.type == 'gpg' %}
+        <div class="cles-etapes mt-2">{% for ph, lib in phases %}<span class="badge {{ ph == rot.phase ? 'text-bg-primary' : 'text-bg-light border' }}">{{ loop.index }}. {{ lib }}</span>{% endfor %}</div>
+        {% if rot.phase == 'diffusion' %}{{ m.adoption(adoption) }}{% endif %}
+        <div class="cles-actions">
+          {% if rot.phase == 'preparation' %}
+            {{ m.bouton('gpg-diffuse', 'Diffuser (signature par les deux clés)'|trans, {icone: 'fa-paper-plane', desactive: en_cours}) }}
+            {{ m.bouton('gpg-abort', 'Annuler'|trans, {classe: 'btn-outline-secondary', desactive: en_cours}) }}
+          {% elseif rot.phase == 'diffusion' %}
+            {{ m.bascule('gpg-switch', 'Signer avec la nouvelle clé seule'|trans, adoption) }}
+            {{ m.bouton('gpg-abort', 'Annuler'|trans, {classe: 'btn-outline-secondary', desactive: en_cours}) }}
+          {% elseif rot.phase == 'bascule' %}
+            {{ m.bouton('gpg-cleanup', 'Terminer (archiver l\'ancienne clé)'|trans, {classe: 'btn-success', icone: 'fa-flag-checkered', confirmation: 'L\'ancienne clé sera retirée du paquet et archivée. Continuer ?'|trans, desactive: en_cours}) }}
+          {% endif %}
+        </div>
+        {% if rot.phase != 'bascule' and not rot.emergency %}
+          <div class="cles-replis">{{ m.urgence('gpg-emergency', 'Clé compromise : passer en urgence'|trans, 'Le paquet ne contiendra plus que la nouvelle clé, diffusé tout de suite ; basculez dès que possible.'|trans) }}</div>
+        {% endif %}
+      {% elseif not rot %}
+        <div class="cles-replis">{{ m.urgence('gpg-emergency', 'Urgence : clé compromise'|trans,
+          'Nouvelle clé créée et diffusée immédiatement (le paquet ne contient plus que la nouvelle clé) ; les dépôts restent signés par les deux clés jusqu\'à la bascule. Les postes en retard récupèrent la nouvelle clé par HTTPS.'|trans) }}</div>
+      {% endif %}
+      {% endif %}
+    </div>
+  </div>
+
+  {# ============================================================ Clé SSH www-data #}
+  {% set sh = etat.ssh %}
+  <div class="card card-outline card-secondary">
+    <div class="card-header">
+      <h3 class="card-title"><i class="fas fa-terminal me-2"></i>{{ 'Clé SSH de Cerebro (serveurs VPN, proxy, WireGuard)'|trans }}</h3>
+      {% if peut_modifier and sh.key %}
+      <div class="cles-entete">
+        {{ m.bouton('ssh-test', 'Tester'|trans, {classe: 'btn-outline-secondary', icone: 'fa-plug', desactive: en_cours}) }}
+        {{ m.bouton('ssh-rotate', 'Changer la clé'|trans, {icone: 'fa-sync', confirmation: 'Nouvelle clé déposée sur chaque serveur avec l\'ancienne, testée, puis l\'ancienne est retirée. Continuer ?'|trans, desactive: en_cours or sh.targets is empty}) }}
+      </div>
+      {% endif %}
+    </div>
+    <div class="card-body">
+      {% if sh.key %}
+        <dl class="cles-dl cles-2col mb-2"><dt>{{ 'Clé'|trans }}</dt><dd>{{ sh.key.type }} {{ sh.key.bits }} {{ m.empreinte(sh.key.fingerprint) }}</dd>
+          <dt>{{ 'Créée'|trans }}</dt><dd>{{ m.date(sh.key.created) }}</dd></dl>
+      {% else %}
+        <div class="alert alert-warning py-2">{{ 'Aucune clé SSH pour www-data.'|trans }}</div>
+      {% endif %}
+      <table class="table table-sm cles-table mb-1">
+        <tbody>
+        {% for t in sh.targets %}
+          <tr><td>{{ t.label }}</td><td><code class="small">{{ t.target }}</code></td>
+            <td>{% if t.ok is null %}<span class="text-body-secondary">{{ 'non testé'|trans }}</span>{% elseif t.ok %}<i class="fas fa-check text-success"></i>{% else %}<span class="text-danger" title="{{ t.message }}"><i class="fas fa-times"></i> {{ 'refusé'|trans }}</span>{% endif %}</td>
+            <td class="small text-body-secondary">{{ t.date ? t.date|date('d/m/Y H:i') }}</td></tr>
+        {% else %}
+          <tr><td class="text-body-secondary">{{ 'Aucun serveur configuré.'|trans }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% if peut_modifier and sh.key %}
+        <div class="cles-replis">{{ m.urgence('ssh-rotate', 'Urgence : clé compromise'|trans, 'La nouvelle clé est activée même si certains serveurs n\'ont pas pu la recevoir (ils sont listés pour une intervention).'|trans) }}</div>
+      {% endif %}
+    </div>
+  </div>
+
+  </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

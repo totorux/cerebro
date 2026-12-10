@@ -1,0 +1,81 @@
+{#
+  Message d'attente plein écran pour les actions longues.
+  Utilisation : ajouter l'attribut data-wait="Message" sur un lien <a> ou un <form>,
+  et data-wait-detail="Texte secondaire" (optionnel), puis inclure ce fichier une fois dans la page :
+      {{ include('_wait_overlay.html.twig') }}
+  L'écran s'affiche au clic / à l'envoi (après une éventuelle confirmation acceptée)
+  et reste affiché jusqu'au chargement de la page suivante.
+#}
+<style>
+  #wait-overlay {
+    display: none; position: fixed; inset: 0; z-index: 2000;
+    background: rgba(33, 37, 41, .55); backdrop-filter: blur(2px);
+    align-items: center; justify-content: center;
+  }
+  #wait-overlay.show { display: flex; }
+  #wait-overlay .wait-box {
+    background: #fff; border-radius: .5rem; box-shadow: 0 .5rem 2rem rgba(0,0,0,.3);
+    padding: 2rem 2.5rem; max-width: 90vw; width: 420px; text-align: center;
+  }
+  #wait-overlay .wait-spinner {
+    width: 4rem; height: 4rem; margin: 0 auto 1.25rem;
+    border: .4rem solid #e9ecef; border-top-color: #ffc107; border-radius: 50%;
+    animation: wait-spin .9s linear infinite;
+  }
+  #wait-overlay .wait-title { font-size: 1.2rem; font-weight: 600; margin-bottom: .5rem; }
+  #wait-overlay .wait-detail { color: #6c757d; margin-bottom: .75rem; }
+  #wait-overlay .wait-time { font-size: .85rem; color: #6c757d; }
+  @keyframes wait-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { #wait-overlay .wait-spinner { animation-duration: 3s; } }
+</style>
+
+<div id="wait-overlay" role="alertdialog" aria-live="assertive" aria-busy="true">
+  <div class="wait-box">
+    <div class="wait-spinner"></div>
+    <div class="wait-title" id="wait-title">{{ 'Traitement en cours…'|trans }}</div>
+    <div class="wait-detail" id="wait-detail">{{ 'Merci de ne pas fermer ni recharger la page.'|trans }}</div>
+    <div class="wait-time">{{ 'Temps écoulé :'|trans }} <span id="wait-time">0:00</span></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var overlay = document.getElementById('wait-overlay');
+  var timer = null;
+  var defaultDetail = {{ 'Merci de ne pas fermer ni recharger la page.'|trans|json_encode|raw }};
+
+  function show(el) {
+    document.getElementById('wait-title').textContent = el.getAttribute('data-wait') || {{ 'Traitement en cours…'|trans|json_encode|raw }};
+    document.getElementById('wait-detail').textContent = el.getAttribute('data-wait-detail') || defaultDetail;
+    var start = Date.now(), out = document.getElementById('wait-time');
+    out.textContent = '0:00';
+    clearInterval(timer);
+    timer = setInterval(function () {
+      var s = Math.floor((Date.now() - start) / 1000);
+      out.textContent = Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+    }, 1000);
+    overlay.classList.add('show');
+  }
+
+  function hide() {
+    clearInterval(timer);
+    overlay.classList.remove('show');
+  }
+
+  // Formulaires : écouté après les onsubmit="return confirm(...)" ; si la confirmation est refusée, rien ne s'affiche
+  document.addEventListener('submit', function (e) {
+    var form = e.target.closest('form[data-wait]');
+    if (form && !e.defaultPrevented) { show(form); }
+  });
+
+  // Liens (clic simple uniquement : pas d'écran d'attente pour une ouverture dans un nouvel onglet)
+  document.addEventListener('click', function (e) {
+    var link = e.target.closest('a[data-wait]');
+    if (!link || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || link.target === '_blank') { return; }
+    show(link);
+  });
+
+  // Retour arrière du navigateur : la page revient du cache avec l'écran affiché, on le masque
+  window.addEventListener('pageshow', function (e) { if (e.persisted) { hide(); } });
+})();
+</script>

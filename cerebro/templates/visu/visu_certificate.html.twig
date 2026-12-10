@@ -1,0 +1,11 @@
+{% for certificate in certificates %}
+  {% if assetExists( asset('cert/'~ certificate.Fichier ~'') ) %}
+{{certificate.Fichier}}
+  {% else %}
+      Pas de fichier !!
+  {% endif %}
+{% else %}
+    <tr>
+        Pas de donn&eacute;e trouv&eacute;e
+    </tr>
+{% endfor %}

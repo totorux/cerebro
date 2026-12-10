@@ -1,0 +1,88 @@
+{# Page « À propos » : version, licence, composants tiers (utilisateurs connectés) #}
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ 'À propos de Cerebro'|trans }}{% endblock %}
+
+{% block titre_barre %}
+<h1 class="m-0">{{ 'À propos de Cerebro'|trans }}</h1>
+{% endblock %}
+
+{% block body %}
+{% set v = cerebro_version %}
+<div class="card cerebro-apropos mb-3">
+  <div class="card-body">
+    <div class="d-flex align-items-center gap-3 mb-4">
+      <img src="{{ asset('assets/cerebro/img/logo-login.webp') }}" alt="" class="cerebro-apropos-logo">
+      <div>
+        <h2 class="h4 mb-0">Cerebro</h2>
+        <div class="text-body-secondary">{{ 'Gestion de la configuration des postes Linux'|trans }}</div>
+      </div>
+    </div>
+
+    <div class="row g-2 mb-4">
+      <div class="col-6 col-lg-3">
+        <div class="cerebro-apropos-tuile">
+          <div class="small text-body-secondary">{{ 'Version'|trans }}</div>
+          <div class="fs-4 fw-semibold">{{ v.version }}</div>
+        </div>
+      </div>
+      {% if v.dateConstruction %}
+      <div class="col-6 col-lg-3">
+        <div class="cerebro-apropos-tuile">
+          <div class="small text-body-secondary">{{ 'Construite le'|trans }}</div>
+          <div class="fs-6 fw-semibold">{{ v.dateConstruction|date('d/m/Y H:i') }}</div>
+        </div>
+      </div>
+      {% endif %}
+      {% if v.commit %}
+      <div class="col-6 col-lg-3">
+        <div class="cerebro-apropos-tuile">
+          <div class="small text-body-secondary">{{ 'Commit Git'|trans }}</div>
+          <div class="fs-6 fw-semibold font-monospace">{{ v.commit }}</div>
+        </div>
+      </div>
+      {% endif %}
+      <div class="col-6 col-lg-3">
+        <div class="cerebro-apropos-tuile">
+          <div class="small text-body-secondary">{{ 'Environnement'|trans }}</div>
+          <div class="small">PHP {{ v.php }} · Symfony {{ v.symfony }}</div>
+        </div>
+      </div>
+    </div>
+
+    <h3 class="h5 border-top pt-3"><i class="fas fa-balance-scale me-2 text-primary"></i>{{ 'Licence'|trans }}</h3>
+    <p class="mb-1">{{ v.copyright }}</p>
+    <p class="text-body-secondary">{{ 'Logiciel libre sous GNU Affero General Public License v3.0 ou toute version ultérieure (%licence%) : vous pouvez l\'utiliser, le modifier et le redistribuer ; une version modifiée mise en service doit fournir son code source à ses utilisateurs.'|trans({'%licence%': v.licence}) }}</p>
+    {% if texte_licence %}
+    <details class="mb-2">
+      <summary class="btn btn-outline-primary btn-sm">{{ 'Lire le texte complet'|trans }}</summary>
+      <pre class="cerebro-apropos-licence mt-2">{{ texte_licence }}</pre>
+    </details>
+    {% endif %}
+    <div class="d-flex flex-wrap gap-2 mb-4">
+      {% if texte_licence %}
+      <a href="{{ path('a_propos_licence') }}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-download me-1"></i>{{ 'Télécharger LICENSE'|trans }}</a>
+      {% endif %}
+      {% if v.sourceUrl %}
+      <a href="{{ v.sourceUrl }}" class="btn btn-outline-secondary btn-sm" target="_blank" rel="noopener"><i class="fas fa-code-branch me-1"></i>{{ 'Code source'|trans }}</a>
+      {% endif %}
+    </div>
+
+    <h3 class="h5 border-top pt-3"><i class="fas fa-cubes me-2 text-primary"></i>{{ 'Composants tiers'|trans }}</h3>
+    <p class="text-body-secondary small">{{ 'Bibliothèques intégrées à Cerebro, chacune sous sa propre licence, compatible avec la licence de Cerebro.'|trans }}</p>
+    <details>
+      <summary class="btn btn-outline-primary btn-sm">{{ 'Afficher les %count% composants'|trans({'%count%': composants|length}) }}</summary>
+      <div class="table-responsive mt-2">
+        <table class="table table-sm table-striped align-middle mb-0">
+          <thead><tr><th>{{ 'Nom'|trans }}</th><th>{{ 'Version'|trans }}</th><th>{{ 'Licence'|trans }}</th><th>{{ 'Type'|trans }}</th></tr></thead>
+          <tbody>
+          {% for c in composants %}
+            <tr><td>{{ c.nom }}</td><td>{{ c.version }}</td><td>{{ c.licence }}</td><td>{{ c.type == 'web' ? 'Bibliothèque web'|trans : 'PHP' }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,17 @@
+    <div align=center>
+    {% if o.aDesRessourcesAttribuees %}
+      {# Ressources encore attribuées : écran de réattribution avant suppression / Still-assigned resources: reassignment screen first #}
+      <a href="{{ path('o_s_supprimer', {'id': o.id}) }}" class="btn btn-danger btn-icon-split" title="{{ 'Supprimer (des ressources sont encore attribuées : choix de l\'OS qui les reprend)'|trans }}">
+        <span class="icon text-white-50"><i class="fas fa-trash-alt"></i></span>
+      </a>
+    {% else %}
+      <form method="post" action="{{ path('o_s_delete', {'id': o.id}) }}" data-wait="{{ 'Suppression de %system%…'|trans({'%system%': o.System}) }}" data-wait-detail="{{ 'Suppression dans Cerebro puis lancement du nettoyage des dépôts.'|trans }}" onsubmit="return confirm('{{ 'Supprimer définitivement le système %system% ?\n\nSeront supprimés : ses paquets custom et sa gestion des dépôts dans Cerebro, ses dépôts testing/stable (publics et custom) et ses paquets dans le cache apt-cacher-ng.\nLes paquets partagés avec un autre système sont conservés.'|trans({'%system%': o.System})|e('js') }}');">
+    <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ o.id) }}">
+    <button class="btn btn-danger btn-icon-split">
+      <span class="icon text-white-50">
+          <i class="fas fa-trash-alt"></i>
+      </span>
+    </button>
+</form>
+    {% endif %}
+    </div>

@@ -1,0 +1,174 @@
+{#
+  2) Modale + JS à inclure UNE SEULE FOIS dans index.html.twig,
+     juste avant le {% endblock %} final (à côté de la modale #modalImageWgGsm) :
+
+     {% include 'vpn/_modale_partage_wg.html.twig' %}
+#}
+<div class="modal fade" id="modalPartageWg" tabindex="-1" role="dialog" aria-labelledby="modalPartageWgTitre" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalPartageWgTitre">{{ 'Lien de partage WireGuard GSM'|trans }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ 'Fermer'|trans }}"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">{{ 'Lien à usage unique pour'|trans }} <strong id="modalPartageWgNom"></strong> :</p>
+                <div class="input-group">
+                    <input type="text" id="modalPartageWgUrl" class="form-control form-control-sm" readonly>
+                    <div class="">
+                        <button type="button" id="modalPartageWgCopier" class="btn btn-primary btn-sm">
+                            <i class="fas fa-copy"></i>{{ 'Copier'|trans }}
+                        </button>
+                    </div>
+                </div>
+                <small class="text-muted d-block mt-2">
+                    {{ 'Sans limite de durée : le lien est désactivé dès sa première consultation. Ce lien ne sera plus affiché après fermeture de cette fenêtre. Tout lien précédent pour cet utilisateur vient d\'être révoqué.'|trans }}
+                </small>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ 'Fermer'|trans }}</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    var LOG = '[partage-wg]';
+    // Textes affichés, dans la langue de l'utilisateur ({nom} est remplacé dans le script)
+    var T = {{ {
+        prompt: 'Lien de partage à usage unique pour {nom} (Ctrl+C pour copier) :'|trans,
+        session: 'session expirée ou redirection vers la page de connexion'|trans,
+        route: 'route introuvable (vider le cache Symfony ?)'|trans,
+        serveur: 'erreur serveur, voir var/log/'|trans,
+        inattendue: 'réponse inattendue'|trans,
+        existe: 'Un lien non consulté existe déjà pour {nom}.\nIl sera révoqué et remplacé par un nouveau lien. Continuer ?'|trans,
+        generer: 'Générer un lien de partage pour {nom} ?'|trans,
+        recreer: 'Recréer le lien (WG-GSM)'|trans,
+        cree: 'Créé le %date%, non consulté'|trans({'%date%': '{date}'}),
+        echec: 'Impossible de créer le lien de partage.'|trans,
+        copie: 'Copié'|trans,
+        copier: 'Copier'|trans
+    }|json_encode|raw }};
+    function txt(cle, nom) { return T[cle].replace('{nom}', nom); }
+    console.log(LOG, 'script loaded');
+
+    // Affiche le lien : modale Bootstrap si possible, sinon fenêtre de secours (le lien apparaît toujours)
+    function afficherLien(nom, url) {
+        document.getElementById('modalPartageWgNom').textContent = nom;
+        document.getElementById('modalPartageWgUrl').value = url;
+
+        if (window.jQuery && typeof window.jQuery.fn.modal === 'function') {
+            window.jQuery('#modalPartageWg').modal('show');
+        } else {
+            console.warn(LOG, 'jQuery/Bootstrap modal unavailable, using the fallback');
+            window.prompt(txt('prompt', nom), url);
+        }
+    }
+
+    // Lecture robuste de la réponse : on ne suppose pas qu'elle est en JSON
+    function lireReponse(r) {
+        return r.text().then(function (texte) {
+            var json = null;
+            try { json = JSON.parse(texte); } catch (ex) { /* pas du JSON */ }
+
+            if (json === null) {
+                console.error(LOG, 'Non-JSON response (HTTP ' + r.status + ') :', texte.substring(0, 500));
+                var raison = r.redirected || /login|connexion/i.test(r.url)
+                    ? T.session
+                    : (r.status === 404 ? T.route
+                    : (r.status >= 500 ? T.serveur : T.inattendue));
+                throw new Error('HTTP ' + r.status + ' : ' + raison);
+            }
+            if (!r.ok || json.status !== 'ok') {
+                throw new Error(json.message || ('HTTP ' + r.status));
+            }
+            return json;
+        });
+    }
+
+    // Phase de capture (true) : fonctionne même si un autre script (DataTables…)
+    // stoppe la propagation des clics dans le tableau
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest ? e.target.closest('[data-partage-wg]') : null;
+        if (!btn) {
+            return;
+        }
+        e.preventDefault();
+        console.log(LOG, 'clic', btn.dataset.partageUrl);
+
+        var message = btn.dataset.partageExiste === '1'
+            ? txt('existe', btn.dataset.partageNom)
+            : txt('generer', btn.dataset.partageNom);
+
+        if (!confirm(message)) {
+            return;
+        }
+
+        btn.disabled = true;
+
+        var donnees = new FormData();
+        donnees.append('_token', btn.dataset.partageToken);
+
+        fetch(btn.dataset.partageUrl, {
+            method: 'POST',
+            body: donnees,
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+            credentials: 'same-origin'
+        })
+            .then(lireReponse)
+            .then(function (json) {
+                console.log(LOG, 'link created');
+
+                // Mise à jour du bouton et de l'état sans recharger la page
+                btn.dataset.partageExiste = '1';
+                btn.innerHTML = '<i class="fas fa-fw fa-redo"></i><span></span>';
+                btn.querySelector('span').textContent = T.recreer;
+                var statut = btn.parentNode.querySelector('[data-partage-statut]');
+                if (statut) {
+                    statut.innerHTML = '<i class="fas fa-hourglass-half text-warning"></i> ';
+                    statut.appendChild(document.createTextNode(T.cree.replace('{date}', json.creation)));
+                }
+
+                afficherLien(btn.dataset.partageNom, json.url);
+            })
+            .catch(function (err) {
+                console.error(LOG, err);
+                alert(T.echec + '\n' + err.message);
+            })
+            .then(function () {
+                btn.disabled = false;
+            });
+    }, true);
+
+    // Initialisations qui dépendent du DOM / de jQuery : après chargement complet de la page
+    window.addEventListener('load', function () {
+        var copier = document.getElementById('modalPartageWgCopier');
+        if (copier) {
+            copier.addEventListener('click', function () {
+                var champ = document.getElementById('modalPartageWgUrl');
+                var bouton = this;
+                var ok = function () {
+                    bouton.innerHTML = '<i class="fas fa-check"></i>&nbsp;';
+                    bouton.appendChild(document.createTextNode(T.copie));
+                    setTimeout(function () { bouton.innerHTML = '<i class="fas fa-copy"></i>&nbsp;'; bouton.appendChild(document.createTextNode(T.copier)); }, 2000);
+                };
+                if (navigator.clipboard && window.isSecureContext) {
+                    navigator.clipboard.writeText(champ.value).then(ok);
+                } else {
+                    champ.select();
+                    document.execCommand('copy');
+                    ok();
+                }
+            });
+        }
+
+        // On efface le lien de la page à la fermeture : il n'est affiché qu'une fois
+        if (window.jQuery) {
+            window.jQuery('#modalPartageWg').on('hidden.bs.modal', function () {
+                document.getElementById('modalPartageWgUrl').value = '';
+            });
+        }
+    });
+})();
+</script>

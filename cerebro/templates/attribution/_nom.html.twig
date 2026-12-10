@@ -1,0 +1,6 @@
+{# Nom cliquable des listes (même présentation que les imprimantes) : ouvre la fiche
+   Paramètres : nom, lien, titre (facultatif)
+   EN: clickable name in the lists (same look as printers): opens the resource page #}
+<a href="{{ lien }}" title="{{ titre|default('Fiche et attribution'|trans) }}" class="btn w-100 btn-outline-primary btn-sm">
+  <span class="icon"><i class="fas fa-edit me-1"></i>{{ nom }}</span>
+</a>

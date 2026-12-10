@@ -1,0 +1,31 @@
+{% extends 'base.html.twig' %}
+
+{% block titre_barre %}<h1 class="m-0">{{ 'Sshkey'|trans }}</h1>{% endblock %}
+
+{% block title %}{{ 'Sshkey'|trans }}{% endblock %}
+
+{% block body %}
+    <h1 class="d-lg-none">{{ 'Sshkey'|trans }}</h1>
+    <table class="table">
+        <tbody>
+            <tr>
+                <th>{{ 'Id'|trans }}</th>
+                <td>{{ sshkey.id }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Name'|trans }}</th>
+                <td>{{ sshkey.Name }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Pubkey'|trans }}</th>
+                <td>{{ sshkey.Pubkey }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <a href="{{ path('app_sshkey_index') }}">{{ 'back to list'|trans }}</a>
+
+    <a href="{{ path('app_sshkey_edit', {'id': sshkey.id}) }}">{{ 'edit'|trans }}</a>
+
+    {{ include('sshkey/_delete_form.html.twig') }}
+{% endblock %}

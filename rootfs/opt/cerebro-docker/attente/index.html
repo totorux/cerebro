@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<!--
+  Page d'attente de Cerebro (Apache, sans PHP ni base) : affichée pendant le démarrage du conteneur, en maintenance
+  (fichier /run/cerebro/maintenance) et quand PHP ne répond pas (erreur 503). Relit /cerebro-attente/etat.json
+  toutes les 5 s (étapes écrites par l'entrypoint) et recharge la page demandée dès que Cerebro est prêt.
+  EN: Cerebro waiting page (Apache, no PHP nor database): shown while the container starts, in maintenance and when
+      PHP does not answer (503). Reads /cerebro-attente/etat.json every 5 s and reloads once Cerebro is ready.
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>CEREBRO</title>
+<link rel="icon" href="/cerebro-attente/cerebro-icone.svg" type="image/svg+xml">
+<style>
+  :root { --bleu: #2b53c5; --bleu-fonce: #1f3fa8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px;
+         background: linear-gradient(135deg, var(--bleu) 0%, var(--bleu-fonce) 100%);
+         font-family: "Source Sans 3", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; color: #1f2937; }
+  main { width: 100%; max-width: 420px; }
+  .marque { color: #fff; font-size: 2.2rem; font-weight: 300; text-align: center; margin-bottom: 1rem; }
+  .marque img { width: 2.6rem; height: auto; vertical-align: -.35rem; margin-right: .5rem; }
+  .marque b { font-weight: 700; }
+  .carte { background: #fff; border-radius: 1rem; padding: 1.75rem 1.5rem 1.25rem; box-shadow: 0 1rem 3rem rgba(0,0,0,.25); }
+  .icone { display: block; margin: 0 auto .5rem; width: 2.5rem; height: 2.5rem; }
+  h1 { font-size: 1.25rem; font-weight: 600; text-align: center; margin: .25rem 0 .4rem; }
+  .texte { color: #4b5563; text-align: center; margin: 0 0 1.1rem; line-height: 1.5; }
+  ol { list-style: none; padding: 0; margin: 0; }
+  li { display: flex; align-items: center; gap: .6rem; padding: .3rem 0; color: #9ca3af; }
+  li .p { width: 1.1rem; height: 1.1rem; flex: none; border-radius: 50%; border: 2px solid currentColor; }
+  li.fait { color: #198754; } li.fait .p { background: currentColor; box-shadow: inset 0 0 0 3px #fff; }
+  li.encours { color: var(--bleu); font-weight: 600; } li.encours .p { border-top-color: transparent; animation: tourne 1s linear infinite; }
+  li.erreur { color: #dc3545; font-weight: 600; } li.erreur .p { background: currentColor; }
+  .pied { font-size: .78rem; color: #6b7280; text-align: center; margin-top: .9rem; }
+  .roue { animation: tourne 1.2s linear infinite; transform-origin: 50% 50%; }
+  @keyframes tourne { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .roue, li.encours .p { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="marque"><img src="/cerebro-attente/cerebro-icone.svg" alt=""><b>CEREBRO</b></div>
+  <div class="carte" role="status" aria-live="polite">
+    <svg class="icone" id="icone" viewBox="0 0 24 24" fill="none" stroke="#2b53c5" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+      <path class="roue" d="M12 3a9 9 0 1 0 9 9"/>
+    </svg>
+    <h1 id="titre">Cerebro démarre…</h1>
+    <p class="texte" id="texte">La page se recharge toute seule dès que Cerebro est prêt. Rien à faire.</p>
+    <ol id="etapes"></ol>
+    <div class="pied" id="pied"></div>
+  </div>
+</main>
+<script>
+(function () {
+  var en = (navigator.language || 'fr').toLowerCase().indexOf('fr') !== 0;
+  var T = en ? {
+    demarre: 'Cerebro is starting…', demarreTxt: 'This page reloads by itself as soon as Cerebro is ready. Nothing to do.',
+    echec: 'Cerebro could not start', echecTxt: 'The start stopped on an error. The administrator will find the detail in the container log (docker logs).',
+    maint: 'Cerebro is under maintenance', maintTxt: 'Cerebro is temporarily unavailable. This page reloads by itself when it is back.',
+    indispo: 'Cerebro is temporarily unavailable', indispoTxt: 'Cerebro is not answering right now. New try in a few seconds.',
+    debut: 'Start begun at ', essai: 'new check every 5 s',
+    etapes: ['Configuration and certificates', 'Database reachable', 'Backup before update', 'Database update (migrations)', 'Application preparation', 'Services start']
+  } : {
+    demarre: 'Cerebro démarre…', demarreTxt: 'La page se recharge toute seule dès que Cerebro est prêt. Rien à faire.',
+    echec: 'Cerebro n’a pas pu démarrer', echecTxt: 'Le démarrage s’est arrêté sur une erreur. L’administrateur trouvera le détail dans le journal du conteneur (docker logs).',
+    maint: 'Cerebro est en maintenance', maintTxt: 'Cerebro est momentanément indisponible. La page se recharge toute seule à son retour.',
+    indispo: 'Cerebro est momentanément indisponible', indispoTxt: 'Cerebro ne répond pas pour le moment. Nouvel essai dans quelques secondes.',
+    debut: 'Démarrage commencé à ', essai: 'nouvel essai toutes les 5 s',
+    etapes: ['Configuration et certificats', 'Base de données joignable', 'Sauvegarde avant mise à jour', 'Mise à jour de la base (migrations)', 'Préparation de l’application', 'Démarrage des services']
+  };
+  document.documentElement.lang = en ? 'en' : 'fr';
+  var $ = function (id) { return document.getElementById(id); };
+
+  function lire(url) {
+    return fetch(url + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null; }).catch(function () { return null; });
+  }
+  function icone(couleur, tourne) {
+    $('icone').setAttribute('stroke', couleur);
+    $('icone').innerHTML = tourne ? '<path class="roue" d="M12 3a9 9 0 1 0 9 9"/>'
+      : '<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/>';
+  }
+  function afficherEtapes(etat) {
+    var html = '';
+    T.etapes.forEach(function (libelle, i) {
+      var n = i + 1, cls = '';
+      if (etat.statut === 'pret' || n < etat.etape) cls = 'fait';
+      else if (n === etat.etape) cls = etat.statut === 'echec' ? 'erreur' : 'encours';
+      html += '<li class="' + cls + '"><span class="p"></span>' + libelle + '</li>';
+    });
+    $('etapes').innerHTML = html;
+  }
+  function verifier() {
+    Promise.all([lire('/cerebro-attente/etat.json'), lire('/cerebro-attente/maintenance')]).then(function (r) {
+      var etat = null;
+      try { etat = r[0] ? JSON.parse(r[0]) : null; } catch (e) { etat = null; }
+      var maintenance = r[1] !== null;
+      if (maintenance) {
+        icone('#d39e00', true); $('titre').textContent = T.maint;
+        $('texte').textContent = r[1].trim() || T.maintTxt; $('etapes').innerHTML = ''; $('pied').textContent = T.essai;
+      } else if (etat && etat.statut === 'echec') {
+        icone('#dc3545', false); $('titre').textContent = T.echec; $('texte').textContent = T.echecTxt;
+        afficherEtapes(etat); $('pied').textContent = etat.debut ? T.debut + etat.debut : '';
+      } else if (etat && etat.statut === 'en_cours') {
+        icone('#2b53c5', true); $('titre').textContent = T.demarre; $('texte').textContent = T.demarreTxt;
+        afficherEtapes(etat); $('pied').textContent = (etat.debut ? T.debut + etat.debut + ' · ' : '') + T.essai;
+      } else if (window.__dejaVu) {
+        // Prêt (ou état inconnu) mais toujours sur cette page : on recharge la page demandée
+        // EN: ready (or unknown state) but still on this page: reload the requested page
+        location.reload();
+        return;
+      } else {
+        // Premier passage sans démarrage en cours : PHP ne répond pas (erreur 503)
+        icone('#d39e00', true); $('titre').textContent = T.indispo; $('texte').textContent = T.indispoTxt;
+        $('etapes').innerHTML = ''; $('pied').textContent = T.essai;
+      }
+      window.__dejaVu = true;
+      setTimeout(verifier, 5000);
+    });
+  }
+  verifier();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+# Secrets et configuration locale : jamais dans le dépôt
+.env
+# Poste de développement (local.sh) : données et base locales
+/local-data/
+!cerebro/.env
+.env.local
+.env.local.php
+*.key
+*.pem
+
+# Symfony
+/cerebro/var/
+/cerebro/vendor/
+/cerebro/public/bundles/
+/cerebro/.env.local
+/cerebro/.env.local.php
+/cerebro/.env.*.local
+/cerebro/phpunit.xml
+/cerebro/.phpunit.cache/
+
+# Données vivantes du dossier public (sur l'hôte, pas dans le dépôt)
+/cerebro/public/app/*
+/cerebro/public/cert/*
+/cerebro/public/desktop/*
+/cerebro/public/ovpn/*
+/cerebro/public/ppd/*
+/cerebro/public/tse/*

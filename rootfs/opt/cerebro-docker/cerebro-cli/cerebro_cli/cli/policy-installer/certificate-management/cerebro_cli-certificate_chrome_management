@@ -1,0 +1,153 @@
+#!/bin/bash
+# Source
+if [ ! -e /cerebro_cli/cli/cerebro-config ]
+then
+	echo 'ERROR : File : /cerebro_cli/cli/cerebro-config not existe or no access'
+else
+	source /cerebro_cli/cli/cerebro-config
+fi
+
+# Vars
+bash_user=$1
+policy_name='certificate-management'
+policy_tmp="/cerebro_cli/tmp/certificate"
+cert_tmp_folder="$policy_tmp/cert"
+url="$cerebro_server_url\/visu"
+file="$policy_tmp/certificate-$computer_name.cfg"
+echo "$policy_name::$user;$computer_name;$visulogin;$cerebro_server_url;$cert;$logfile;`date +%Y-%m-%d" at "%Hh%M`"
+
+# Function
+
+# to_p7c(){
+# 	certificate_name=$1
+# 	certificate_name_no_ext=`echo $certificate_name | awk -F '.' '{ print $NR }'`
+# 	log "`date +%Y-%m-%d" at "%Hh%M` to_p7c certificate : $certificate_name" $debug_var "admin-$policy_name-$sub_policy"
+# 	openssl x509 -in $cert_tmp_folder/$certificate_name -out $cert_tmp_folder/$certificate_name_no_ext.pem
+# }
+
+cert_inst(){
+	certfile="$cert_tmp_folder/$1"
+	certname="`echo $1 | sed 's/.pem//g'`"
+
+###
+### For cert8 (legacy - DBM)
+###
+
+	for certDB in $(find /home/$user/ -name "cert8.db")
+	do
+		certdir=$(dirname ${certDB});
+		if [ `certutil -d dbm:$certdir -L | grep $certname | wc -l` -eq 0 ]
+		then
+# 			certutil -A -n "${certname}" -t "TCu,Cu,Tu" -i ${certfile} -d sql:${certdir}
+			certutil -A -n "${certname}" -t "C," -i ${certfile} -d dbm:${certdir}
+		else
+			showtitle "$certname already installed"
+		fi
+	done
+
+###
+### For cert9 (SQL)
+###
+
+	for certDB in $(find /home/$user/ -name "cert9.db")
+	do
+		certdir=$(dirname ${certDB});
+		if [ `certutil -d sql:$certdir -L | grep $certname | wc -l` -eq 0 ]
+		then
+# 			certutil -A -n "${certname}" -t "TCu,Cu,Tu" -i ${certfile} -d sql:${certdir}
+			certutil -A -n "${certname}" -t "C," -i ${certfile} -d sql:${certdir}
+		else
+			showtitle "$certname already installed"
+		fi
+	done
+}
+
+cert_rem(){
+	for certDB in $(find /home/$user/ -name "cert8.db")
+	do
+		certdir=$(dirname ${certDB});
+		while read line
+		do
+			if [ `ls -la $policy_tmp | grep $line` -eq 0 ]
+			then
+				certutil -d dbm:$certdir -D -n $line
+			fi
+		done <<< `certutil -d dbm:$certdir -L | awk '{ print $1 }' | sed '/^$/d' | sed '/Certificate\|SSL,S\/MIME,JAR\/XPI/d'`
+	done
+
+	for certDB in $(find /home/$user/ -name "cert9.db")
+	do
+		certdir=$(dirname ${certDB});
+		while read line
+		do
+			if [ `ls -la $policy_tmp | grep $line` -eq 0 ]
+			then
+				certutil -d sql:$certdir -D -n $line
+			fi
+		done <<< `certutil -d sql:$certdir -L | awk '{ print $1 }' | sed '/^$/d' | sed '/Certificate\|SSL,S\/MIME,JAR\/XPI/d'`
+	done
+}
+
+# Script
+if [ "$(whoami)" != "root" ]
+then
+	echo "Merci de d'utilser sudo !"
+	exit 1
+else
+	log "Start `date +%Y-%m-%d" at "%Hh%M`" $debug_var "install-$policy_name"
+
+	showtitle "install-$policy_name"
+	if [ `dpkg -l | grep chrome | wc -l` -ge 1 ] || [ `dpkg -l | grep chromium | wc -l` -ge 1 ]
+	then
+		if [ ${#bash_user} -eq 0 ]
+		then
+			i=0
+			for userl in $users_list
+			do
+				((i=i+1))
+				echo "$i - $userl"
+			done
+			if [ $i -eq 1 ]
+			then
+				user=$userl
+			else
+				j=0
+				while [ ${#user} -eq 0 ] && [ $j -lt 3 ]
+				do
+					((j=j+1))
+					echo "Please enter user's number in upper list and press enter : (try $j/3)"
+					read ans
+					i=0
+					for userl in $users_list
+					do
+						((i=i+1))
+						if [ $i -eq $ans ]
+						then
+							user=$userl
+						fi
+					done
+				done
+			fi
+			if [ ${#user} -eq 0 ]
+			then
+				echo "Execution abord ..."
+				exit 1
+			fi
+		else
+			user=$bash_user
+		fi
+		if [ ! -L $policy_user/login-chrome_certificate ]
+		then
+			ln -s $policy_installer/$policy_name/cerebro_cli-certificate_chrome_management $policy_user/login-chrome_certificate
+		fi
+		while read line
+		do
+			cert_inst $line
+		done <<< `ls $cert_tmp_folder`
+		echo "Cleaning"
+		cert_rem
+	else
+		showtitle "Please install Chrome or Chromium first"
+	fi
+	log "End `date +%Y-%m-%d" at "%Hh%M`" $debug_var "install-$policy_name"
+fi

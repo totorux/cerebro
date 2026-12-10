@@ -1,0 +1,42 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Gestion des réseaux sur les dépôts'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Site : %inisite%'|trans({'%inisite%': ipsite.IniSite}) }}
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('ipsite_edit', {'id': ipsite.id}) }}" class="btn btn-primary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-edit"></i>
+ </span>
+</a>
+<a href="{{ path('ipsite_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+
+{% block table %}
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <tbody>
+            <tr>
+                <th>{{ 'Adresse réseau du site'|trans }}</th>
+                <td>{{ ipsite.IpSite }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Initiales du site'|trans }}</th>
+                <td>{{ ipsite.IniSite }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'ID de statut'|trans }}</th>
+                <td>{{ ipsite.StatusID }}</td>
+            </tr>
+        </tbody>
+    </table>
+    <div align=right >
+    {{ include('ipsite/_delete_form.html.twig') }}
+    </div>
+{% endblock %}

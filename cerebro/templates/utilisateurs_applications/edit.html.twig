@@ -1,0 +1,34 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Édition des accès aux serveurs de l\'utilisateur : %nom% - ( %login% )'|trans({'%nom%': utilisateurs_application.Utilisateur.nom, '%login%': utilisateurs_application.Utilisateur.Login}) }}{% endblock %}
+{% block titre_table %}
+  {{ 'Accès aux serveurs de l\'utilisateur :'|trans }} <br>
+  {{ utilisateurs_application.Utilisateur.nom }} - ( {{ utilisateurs_application.Utilisateur.Login }} )
+{% endblock %}
+{% block nouv_table %}
+  <div align=right>
+  <a href="{{ path('utilisateurs_applications_index') }}" class="btn btn-secondary btn-icon-split">
+   <span class="icon text-white-50">
+    <i class="fas fa-list-alt"></i>
+   </span>
+  </a>
+  </div>
+  {% endblock %}
+  {% block table %}
+  <h5>{{ 'Serveurs TSE hérités :'|trans }} </h5>
+  {% for applicationsgroupe in utilisateurs_application.Utilisateur.Service %}
+    {% if applicationsgroupe.Nom == "EnAttente" %}
+    {% else %}
+      <p>
+      {{ 'Groupe : %nom%'|trans({'%nom%': applicationsgroupe.Nom}) }} <BR>
+      {% for gapplication in applicationsgroupe.Applications %}
+        &nbsp;&nbsp;&nbsp;&nbsp;- {{ gapplication.Nom }}<BR>
+      {% endfor %}
+      </p>
+    {% endif %}
+  {% endfor %}
+      {{ include('utilisateurs_applications/_form.html.twig', {'button_label': 'Mettre à jour'}) }}
+      {% if utilisateurs_application.id %}
+        {{ include('utilisateurs_applications/_delete_form.html.twig') }}
+      {% endif %}
+{% endblock %}

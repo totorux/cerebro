@@ -1,0 +1,104 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Recherche'|trans }}{% if recherche %} « {{ recherche }} »{% endif %}{% endblock %}
+
+{% block titre_barre %}<h1 class="m-0"><i class="fas fa-search me-2 text-primary"></i>{{ 'Recherche globale'|trans }}</h1>{% endblock %}
+
+{% block body %}
+<div class="container-fluid recherche-page">
+
+  {# ---- Formulaire ---- #}
+  <form method="get" action="{{ path('recherche_globale') }}" class="mb-3" role="search">
+    <div class="input-group input-group-lg shadow-sm">
+      <input type="search" name="q" value="{{ recherche }}" class="form-control"
+             placeholder="{{ 'Login, nom, poste, IP, imprimante, partage, serveur…'|trans }}"
+             aria-label="{{ 'Texte à rechercher'|trans }}" autofocus autocomplete="off">
+      {% if categorie %}<input type="hidden" name="c" value="{{ categorie }}">{% endif %}
+      <div class="">
+        <button class="btn btn-primary" type="submit"><i class="fas fa-search"></i> {{ 'Rechercher'|trans }}</button>
+      </div>
+    </div>
+    <small class="form-text text-muted">
+      {{ 'Recherche partielle et sans tenir compte des majuscules. Plusieurs mots = tous doivent correspondre (ex.'|trans }} <code>{{ 'dupont compta'|trans }}</code>{{ '). Guillemets pour une expression exacte (ex.'|trans }} <code>{{ '"salle 2"'|trans }}</code>).
+    </small>
+  </form>
+
+  {% if recherche is empty %}
+    <div class="card card-body text-center text-muted py-5">
+      <i class="fas fa-search fa-3x mb-3"></i>
+      <p class="mb-1">{{ 'Saisissez un texte pour chercher dans toutes les données de Cerebro.'|trans }}</p>
+      <p class="mb-0 small">
+        {{ 'Astuce : appuyez sur'|trans }} <kbd>/</kbd> {{ 'ou'|trans }} <kbd>{{ 'Ctrl'|trans }}</kbd>+<kbd>K</kbd> {{ 'depuis n\'importe quelle page pour placer le curseur dans la barre de recherche.'|trans }}
+      </p>
+    </div>
+
+  {% elseif trop_court %}
+    <div class="alert alert-warning">{{ 'Saisissez au moins 2 caractères.'|trans }}</div>
+
+  {% elseif total == 0 %}
+    <div class="card card-body text-center py-5">
+      <i class="fas fa-ghost fa-3x mb-3 text-muted"></i>
+      <h4>{{ 'Aucun résultat pour « %recherche% »'|trans({'%recherche%': recherche}) }}</h4>
+      <p class="text-muted mb-0">{{ 'Vérifiez l\'orthographe, essayez une partie du mot ou retirez un des mots.'|trans }}</p>
+    </div>
+
+  {% else %}
+    {# ---- Filtres par catégorie ---- #}
+    <div class="recherche-filtres mb-3">
+      <a href="{{ path('recherche_globale', {q: recherche}) }}"
+         class="btn btn-sm {{ categorie ? 'btn-outline-secondary' : 'btn-primary' }} mb-1">
+        {{ 'Tout'|trans }} <span class="badge text-bg-light ms-1">{{ total }}</span>
+      </a>
+      {% for cle, g in tous_groupes %}
+        <a href="{{ path('recherche_globale', {q: recherche, c: cle}) }}"
+           class="btn btn-sm {{ categorie == cle ? 'btn-primary' : 'btn-outline-secondary' }} mb-1">
+          <i class="fas {{ g.icone }} me-1"></i>{{ g.libelle|trans }}
+          <span class="badge {{ categorie == cle ? 'text-bg-light' : 'text-bg-secondary' }} ms-1">{{ g.total }}</span>
+        </a>
+      {% endfor %}
+    </div>
+
+    {# ---- Résultats ---- #}
+    {% for cle, g in groupes %}
+      <div class="card shadow-sm mb-3">
+        <div class="card-header d-flex align-items-center">
+          <h3 class="card-title mb-0">
+            <i class="fas {{ g.icone }} me-2 text-primary"></i>{{ g.libelle|trans }}
+            <span class="badge text-bg-secondary ms-1">{{ g.total }}</span>
+          </h3>
+          {% if g.index %}
+            <a href="{{ g.index }}" class="ms-auto small">{{ 'Voir la liste complète'|trans }} <i class="fas fa-arrow-right"></i></a>
+          {% endif %}
+        </div>
+        <div class="list-group list-group-flush">
+          {% for r in g.resultats %}
+            <a href="{{ r.url }}" class="list-group-item list-group-item-action">
+              <div class="fw-bold">{{ r.titre|surligner(mots) }}</div>
+              {% if r.details %}
+                <div class="small text-muted">
+                  {% for d in r.details %}
+                    <span class="recherche-detail">{{ d|surligner(mots) }}</span>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            </a>
+          {% endfor %}
+        </div>
+        {% if g.total > g.resultats|length %}
+          <div class="card-footer small text-muted">
+            {{ '%resultats% premiers résultats sur %total% — précisez la recherche pour affiner.'|trans({'%resultats%': g.resultats|length, '%total%': g.total}) }}
+          </div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block stylesheets %}
+<style>
+  .recherche-page mark { background: #ffe58a; padding: 0 1px; border-radius: 2px; }
+  .recherche-detail + .recherche-detail::before { content: "·"; margin: 0 .4em; }
+  .recherche-filtres .btn { margin-right: .25rem; }
+</style>
+{% endblock %}

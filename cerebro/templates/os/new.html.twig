@@ -1,0 +1,21 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Nouveau système d\'exploitation'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Nouveau système d\'exploitation'|trans }}<br>
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('o_s_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+    {{ include('os/_form.html.twig') }}
+    {{ 'Utiliser le résultat de la commande :'|trans }}<br>
+    {{ 'echo "`lsb_release -i | awk -F \':\' \'{ print $NF }\' | sed \'s%\\t%%g\'`_`lsb_release -c | awk -F \':\' \'{ print $NF }\' | sed \'s%\\t%%g\' | sed \'s/\\(.\\)/\\U\\1/\'`_`lsb_release -r | awk -F \':\' \'{ print $NF }\' | sed \'s%\\t%%g\'`"'|trans }}
+
+{% endblock %}

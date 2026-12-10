@@ -1,0 +1,94 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}{{ 'Nettoyage des Debs'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Nettoyage des anciennes versions des Debs'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('app_debs_index') }}" class="btn btn-secondary btn-icon-split" title="{{ 'Retour à la liste des debs'|trans }}">
+ <span class="icon text-white-50"><i class="fas fa-arrow-left"></i></span>
+</a>
+{% endblock %}
+{% block table %}
+{% for type, messages in app.flashes(['success', 'info', 'warning', 'danger']) %}
+  {% for message in messages %}
+    <div class="alert alert-{{ type }} alert-dismissible">
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-hidden="true"></button>
+      {{ message|nl2br }}
+    </div>
+  {% endfor %}
+{% endfor %}
+
+{% if error %}
+  <div class="alert alert-danger">
+    {{ 'Impossible d\'établir le bilan :'|trans }}<br>{{ error|nl2br }}
+  </div>
+{% else %}
+
+  {# Action en haut de page #}
+  <div id="clean-action" class="text-center mb-4">
+    {% if building %}
+      <small class="badge text-bg-info"><i class="far fa-clock"></i> {{ 'Une mise à jour de dépôt ou une suppression de distribution est en cours, nettoyage impossible pour le moment…'|trans }}</small>
+    {% elseif files is empty %}
+      <div class="alert alert-success d-inline-block mb-0">
+        <i class="fas fa-check"></i> {{ 'Rien à nettoyer : chaque paquet a au plus une ancienne version.'|trans }}
+      </div>
+    {% else %}
+      <form id="clean-form" method="post" action="{{ path('app_debs_clean') }}"
+            onsubmit="return confirm('{{ 'Êtes-vous sûr de vouloir supprimer ces %files% ancienne(s) version(s) ?'|trans({'%files%': files|length})|e('js') }}');"
+            data-wait="{{ 'Nettoyage en cours…'|trans }}"
+            data-wait-detail="{{ 'Vous serez redirigé vers la liste des debs une fois le nettoyage terminé.'|trans }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('debs_clean') }}">
+        <button type="submit" class="btn btn-danger btn-icon-split btn-lg">
+          <span class="icon text-white-50"><i class="fas fa-broom"></i></span>
+          <span class="text">{{ 'Nettoyer les anciennes versions'|trans }}</span>
+        </button>
+      </form>
+    {% endif %}
+  </div>
+
+  {# Bilan #}
+  <p>
+    {{ 'Pour chaque paquet, la version la plus récente et une ancienne version sont conservées. Une version encore publiée dans le dépôt testing ou stable n\'est jamais supprimée.'|trans }}
+  </p>
+  {% if summaries is not empty %}
+    <p>
+      {% for system, count in summaries %}
+        <span class="badge {{ count > 0 ? 'text-bg-warning' : 'text-bg-success' }}">{{ '%system% : %count% fichier(s)'|trans({'%system%': system, '%count%': count}) }}</span>
+      {% endfor %}
+      {% if files is not empty %}
+        &nbsp;<strong>{{ 'Total : %files% fichier(s), %total_size% Mo libérés'|trans({'%files%': files|length, '%total_size%': (total_size / 1048576)|number_format(1, ',', ' ')}) }}</strong>
+      {% endif %}
+    </p>
+  {% endif %}
+
+  {% if files is not empty %}
+    <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+      <thead>
+        <tr>
+          <th>{{ 'System'|trans }}</th>
+          <th>{{ 'Nom'|trans }}</th>
+          <th>{{ 'Version'|trans }}</th>
+          <th>{{ 'Fichier'|trans }}</th>
+          <th>{{ 'Taille'|trans }}</th>
+          <th>{{ 'Date'|trans }}</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for f in files %}
+        <tr>
+          <td>{{ f.system }}</td>
+          <td>{{ f.deb ? f.deb.Name : '' }}</td>
+          <td>{{ f.deb ? f.deb.Version : '' }}</td>
+          <td>{{ f.file }}</td>
+          <td>{{ '%size% Ko'|trans({'%size%': (f.size / 1024)|number_format(0, ',', ' ')}) }}</td>
+          <td>{{ f.deb and f.deb.Date ? f.deb.Date|date('d/m/Y H:i') : '' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+
+{% endif %}
+{{ include('_wait_overlay.html.twig') }}
+{% endblock %}

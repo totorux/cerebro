@@ -1,0 +1,14 @@
+{% extends 'base.html.twig' %}
+
+{% block titre_barre %}<h1 class="m-0">{{ 'Edit Log'|trans }}</h1>{% endblock %}
+
+{% block title %}{{ 'Edit Log'|trans }}{% endblock %}
+
+{% block body %}
+    <h1 class="d-lg-none">{{ 'Edit Log'|trans }}</h1>
+    {{ include('log/_form.html.twig', {'button_label': 'Mettre à jour'}) }}
+
+    <a href="{{ path('app_log_index') }}">{{ 'back to list'|trans }}</a>
+
+    {{ include('log/_delete_form.html.twig') }}
+{% endblock %}

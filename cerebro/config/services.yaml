@@ -1,0 +1,121 @@
+# Paramètres de l'application : tous issus des variables d'environnement
+# (fichier .env Docker -> .env.local généré par l'entrypoint)
+parameters:
+    locale: 'fr'
+    # Mode de connexion : ldap (annuaire seul, défaut), local (comptes Cerebro seuls) ou mixte
+    cerebro.auth_mode_defaut: 'ldap'
+    cerebro.auth_mode: '%env(default:cerebro.auth_mode_defaut:CEREBRO_AUTH_MODE)%'
+    # Longueur minimale des mots de passe des comptes locaux (12 par défaut, bornée entre 8 et 128)
+    cerebro.password_min_length_defaut: 12
+    # Langue par défaut de l'interface (fr ou en) ; chaque compte peut choisir la sienne
+    cerebro.locale_defaut: 'fr'
+    cerebro.locale: '%env(default:cerebro.locale_defaut:CEREBRO_LOCALE)%'
+    # Adresse publique du code source (lien de la page « À propos ») : vide = pas de lien
+    cerebro.source_url_defaut: ''
+    cerebro.source_url: '%env(default:cerebro.source_url_defaut:CEREBRO_SOURCE_URL)%'
+    # Site du dépôt principal (« Réseau - site ») : les autres sites s'alignent sur son état (REPO_MAIN_SITE du .env)
+    cerebro.site_principal_defaut: 'PRINCIPAL'
+    cerebro.site_principal: '%env(default:cerebro.site_principal_defaut:REPO_MAIN_SITE)%'
+    # Partage personnel monté sur les postes (API /visu) : serveur SMB et domaine (SMB_PERSO_SERVER, SMB_DOMAIN du .env)
+    cerebro.smb_perso_defaut: ''
+    cerebro.smb_perso_server: '%env(default:cerebro.smb_perso_defaut:SMB_PERSO_SERVER)%'
+    cerebro.smb_domain: '%env(default:cerebro.smb_perso_defaut:SMB_DOMAIN)%'
+    cerebro.password_min_length: '%env(default:cerebro.password_min_length_defaut:CEREBRO_PASSWORD_MIN_LENGTH)%'
+    ppd_directory: '%kernel.project_dir%/public/ppd'
+    app_directory: '%kernel.project_dir%/public/app'
+    desktop_directory: '%kernel.project_dir%/public/desktop'
+    tse_directory: '%kernel.project_dir%/public/tse'
+    cert_directory: '%kernel.project_dir%/public/cert'
+    debs_directory: '%kernel.project_dir%/public/debs'
+    auto_update_env_default: '/etc/cerebro/cerebro.env'
+    cerebro_cli_template_default: '/opt/cerebro-docker/cerebro-cli'
+    external_db_host: '%env(EXTERNAL_DB_HOST)%'
+    external_db_name: '%env(EXTERNAL_DB_NAME)%'
+    external_db_user: '%env(EXTERNAL_DB_USER)%'
+    external_db_password: '%env(EXTERNAL_DB_PASSWORD)%'
+    external_db_charset: '%env(EXTERNAL_DB_CHARSET)%'
+    external_ovpn_ip: '%env(EXTERNAL_OVPN_IP)%'
+    external_wggsm_ip: '%env(EXTERNAL_WGGSM_IP)%'
+    external_wgpc_ip: '%env(EXTERNAL_WGPC_IP)%'
+    external_token: '%env(EXTERNAL_SQL_TOKEN)%'
+    external_pc_inventory: '%env(EXTERNAL_SQL_PC_INVENTORY)%'
+    external_sql_user_by_login_mess: '%env(EXTERNAL_SQL_USER_BY_LOGIN_MESS)%'
+    external_sql_user_by_login_mess_old: '%env(EXTERNAL_SQL_USER_BY_LOGIN_MESS_OLD)%'
+    # Mots de passe envoyés en clair aux postes sans clé (transition) / Plain passwords to keyless computers (transition)
+    mdp_en_clair_defaut: '1'
+    cerebro_mdp_en_clair: '%env(bool:default:mdp_en_clair_defaut:CEREBRO_MDP_EN_CLAIR)%'
+    external_sql_user_by_login_win: '%env(EXTERNAL_SQL_USER_BY_LOGIN_WIN)%'
+    external_sql_idx_by_login_mess: '%env(EXTERNAL_SQL_IDX_BY_LOGIN_MESS)%'
+    external_sql_idx_by_login_win: '%env(EXTERNAL_SQL_IDX_BY_LOGIN_WIN)%'
+    external_sql_ip: '%env(EXTERNAL_SQL_IP)%'
+    external_sql_ip_fallback: '%env(EXTERNAL_SQL_IP_FALLBACK)%'
+    external_sql_os: '%env(EXTERNAL_SQL_OS)%'
+    localdomain: '%env(LOCALDOMAINE)%'
+    external_ldap_server: '%env(EXTERNAL_LDAP_DOMAIN_SRV)%'
+    external_ldap_port: '%env(int:EXTERNAL_LDAP_DOMAIN_SRV_PORT)%'
+    # Chiffrement LDAP facultatif (EXTERNAL_AUTH_LDAP_ENCRYPTION, EXTERNAL_LDAP_ENCRYPTION) : « none » si absent ou vide
+    ldap_encryption_defaut: 'none'
+    external_ldap_encryption: '%env(default:ldap_encryption_defaut:EXTERNAL_LDAP_ENCRYPTION)%'
+    external_ldap_user: '%env(EXTERNAL_LDAP_LOGIN)%'
+    external_ldap_password: '%env(EXTERNAL_LDAP_PASSWORD)%'
+    external_ldap_domaine: '%env(EXTERNAL_LDAP_DOMAINE)%'
+    external_ldap_groupe_filter: '%env(EXTERNAL_LDAP_GROUPE_FILTER)%'
+    external_ldap_groupe_attribut: '%env(csv:EXTERNAL_LDAP_GROUPE_ATTRIBUT)%'
+    external_ldap_user_filter: '%env(EXTERNAL_LDAP_USER_FILTER)%'
+    external_ldap_user_attribut: '%env(csv:EXTERNAL_LDAP_USER_ATTRIBUT)%'
+    external_ldap_pc_filter: '%env(EXTERNAL_LDAP_PC_FILTER)%'
+    external_ldap_pc_attribut: '%env(csv:EXTERNAL_LDAP_PC_ATTRIBUT)%'
+
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+        bind:
+            $kernelProjectDir: '%kernel.project_dir%'
+
+    App\:
+        resource: '../src/'
+        exclude:
+            - '../src/Entity/'
+            - '../src/Kernel.php'
+
+    App\Service\WgPartageService:
+        arguments:
+            $dossierFichiers: '%kernel.project_dir%/public/ovpn'
+
+    # Scripts auto-update (page des systèmes) : public/debs et auto-update.d / Auto-update scripts (systems page)
+    App\Service\AutoUpdatePlanning:
+        arguments:
+            $debsDir: '%debs_directory%'
+            $envFile: '%env(default:auto_update_env_default:CEREBRO_ENV_FILE)%'
+
+    # Dépôts à mettre sur un poste (page OS) : noms des serveurs lus dans le même fichier
+    # EN: repositories to put on a computer (OS page): server names read from the same file
+    App\Service\DepotsPoste:
+        arguments:
+            $envFile: '%env(default:auto_update_env_default:CEREBRO_ENV_FILE)%'
+
+    # Construction de cerebro-cli : modèle du paquet (image Docker) / cerebro-cli build: package template (Docker image)
+    App\Service\CerebroCliBuilder:
+        arguments:
+            $modeleDir: '%env(default:cerebro_cli_template_default:CEREBRO_CLI_TEMPLATE)%'
+            $debsDir: '%debs_directory%'
+
+    # Annuaire pour l'authentification des administrateurs
+    Symfony\Component\Ldap\Ldap:
+        arguments: ['@Symfony\Component\Ldap\Adapter\ExtLdap\Adapter']
+        tags: [ldap]
+    Symfony\Component\Ldap\LdapInterface: '@Symfony\Component\Ldap\Ldap'
+
+    Symfony\Component\Ldap\Adapter\ExtLdap\Adapter:
+        arguments:
+            -   host: '%env(EXTERNAL_AUTH_LDAP_DOMAIN_SRV)%'
+                port: '%env(int:EXTERNAL_AUTH_LDAP_DOMAIN_PORT)%'
+                # Facultatif : none (défaut, absent ou vide), ssl (ldaps) ou tls (StartTLS)
+                encryption: '%env(default:ldap_encryption_defaut:EXTERNAL_AUTH_LDAP_ENCRYPTION)%'
+                options:
+                    protocol_version: '%env(int:EXTERNAL_AUTH_LDAP_DOMAIN_PROTOCOL_VERS)%'
+                    referrals: false
+
+    # Commande « bin/console dotenv:dump » (compilation du .env.local par l'entrypoint)
+    Symfony\Component\Dotenv\Command\DotenvDumpCommand: ~

@@ -1,0 +1,9 @@
+{% extends '@Twig/Exception/_page_erreur.html.twig' %}
+{# Page introuvable / Page not found #}
+{% block titre %}{{ 'Page introuvable'|trans }}{% endblock %}
+{% block icone %}fa-map-location-dot{% endblock %}
+{% block texte %}{{ 'L\'adresse demandée n\'existe pas ou a été déplacée. Vérifiez le lien, ou repartez de l\'accueil.'|trans }}{% endblock %}
+{% block boutons %}
+  {{ parent() }}
+  <button type="button" class="btn btn-outline-primary" onclick="history.back()"><i class="fas fa-arrow-left me-1"></i>{{ 'Page précédente'|trans }}</button>
+{% endblock %}

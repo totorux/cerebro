@@ -1,0 +1,149 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Édition utilisateur %nom%'|trans({'%nom%': utilisateur.Nom}) }}{% endblock %}
+{% block titre_table %}
+{{ 'Édition utilisateur : %nom%'|trans({'%nom%': utilisateur.Nom}) }}
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('utilisateurs_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+    {{ include('utilisateurs/_form.html.twig', {'button_label': 'Mettre à jour'}) }}
+    {{ include('utilisateurs/_delete_form.html.twig') }}
+    <h3>{{ 'Configurations :'|trans }}</h3>
+    <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        {% if utilisateur.ordinateurs %}
+            <tr>
+                <th>
+                    {{ 'Postes'|trans }}
+                </th>
+                <td>
+                    {% for ord in utilisateur.ordinateurs %}
+                    - <a href="{{ path('ordinateur_edit', {'id': ord.id}) }}" class="btn btn-primary btn-icon-split btn-sm">
+                        <span class="icon text-white-50">
+                            <i class="fas fa-edit"></i>
+                        </span>
+                    </a> {{ ord.NumS }} - {{ ord.Nom }}</BR>
+                    {% endfor %}
+                </td>
+            </tr>
+      {% endif %}
+      {% if utilisateur.UtilisateursToken %}
+       <th>
+            <a href="{{ path('app_utilisateurs_token_edit', {'id': utilisateur.UtilisateursToken.id}) }}" class="btn btn-primary btn-icon-split btn-sm">
+                <span class="icon text-white-50">
+                    <i class="fas fa-edit"></i>
+                </span>
+            </a>
+            {{ 'Token'|trans }}
+        </th>
+          <td>
+            {% for token in utilisateur.UtilisateursToken.Token %}
+              {{ '- %numserie% - Expiration : %expireat%'|trans({'%numserie%': token.numSerie, '%expireat%': token.expireAt ? token.expireAt|date('d-m-Y') : ''}) }}</BR>
+            {% endfor %}
+          </td>
+      </tr>
+      {% endif %}
+      {% if utilisateur.UtilisateursPartages %}
+        <tr>
+            <th>
+                <a href="{{ path('utilisateurs_partages_edit', {'id': utilisateur.UtilisateursPartages.id}) }}" class="btn btn-primary btn-icon-split btn-sm">
+                    <span class="icon text-white-50">
+                        <i class="fas fa-edit"></i>
+                    </span>
+                </a>
+                {{ 'Partages'|trans }}
+            </th>
+            <td>
+                {% for part in utilisateur.UtilisateursPartages.partages %}
+                {{ '- %nompartage% sur %nomserveur%'|trans({'%nompartage%': part.NomPartage, '%nomserveur%': part.Serveur.NomServeur}) }}<BR>
+                {% endfor %}
+            </td>
+        </tr>
+      {% endif %}
+      {% if utilisateur.UtilisateursApplications %}
+        <tr>
+            <th>
+                <a href="{{ path('utilisateurs_applications_edit', {'id': utilisateur.UtilisateursApplications.id}) }}" class="btn btn-primary btn-icon-split btn-sm">
+                    <span class="icon text-white-50">
+                        <i class="fas fa-edit"></i>
+                    </span>
+                </a>
+                {{ 'Applications'|trans }}
+            </th>
+            <td>
+                {% for app in utilisateur.UtilisateursApplications.applications %}
+                - {{ app.Nom }} - {{ app.Descriptions }} </BR>
+                {% endfor %}
+            </td>
+        </tr>
+      {% endif %}
+      {% if utilisateur.Vpn %}
+        <tr>
+            <th>
+                <a href="{{ path('vpn_edit', {'id': utilisateur.Vpn.id}) }}" class="btn btn-primary btn-icon-split btn-sm">
+                    <span class="icon text-white-50">
+                        <i class="fas fa-edit"></i>
+                    </span>
+                </a>
+                {{ 'VPN / Proxy'|trans }}
+            </th>
+            <td>
+                {% if utilisateur.Vpn.AccesVPN == '1' %}
+                {{ 'VPN :'|trans }} 
+                    <div class="btn btn-success btn-icon-split btn-sm">
+                        <span class="icon text-white-50">
+                            <i class="fas fa-network-wired"></i>
+                        </span>
+                    </div>
+                    {{ 'Date création : %createdat% Date révocation : %revdate%'|trans({'%createdat%': utilisateur.Vpn.createdAt ? utilisateur.Vpn.createdAt|date('d-m-Y H:i') : '', '%revdate%': utilisateur.Vpn.RevDate ? utilisateur.Vpn.RevDate|date('d-m-Y H:i') : ''}) }}
+                {% else  %}
+                    <div class="btn btn-danger btn-icon-split btn-sm">
+                        <span class="icon text-white-50">
+                            <i class="fas fa-network-wired"></i>
+                        </span>
+                    </div>
+                {% endif %}
+                {% if utilisateur.Vpn.AccesProxy == '1' %}
+                {{ '| Proxy :'|trans }} 
+                    <div class="btn btn-success btn-icon-split btn-sm">
+                        <span class="icon text-white-50">
+                            <i class="fas fa-project-diagram"></i>
+                        </span>
+                        <span class="text">{{ 'Oui'|trans }}</span>
+                    </div>
+                {% else  %}
+                  <div class="btn btn-danger btn-icon-split btn-sm">
+                        <span class="icon text-white-50">
+                            <i class="fas fa-project-diagram"></i>
+                        </span>
+                        <span class="text">{{ 'Non'|trans }}</span>
+                    </div>
+                {% endif %}
+            </td>
+        </tr>
+      {% endif %}
+      {% if utilisateur.UtilisateursDesktop %}
+       <th>
+            <a href="{{ path('app_utilisateurs_desktop_edit', {'id': utilisateur.UtilisateursDesktop.id}) }}" class="btn btn-primary btn-icon-split btn-sm">
+                <span class="icon text-white-50">
+                    <i class="fas fa-edit"></i>
+                </span>
+            </a>
+            {{ 'Bureau'|trans }}
+        </th>
+          <td>
+            {% for desk in utilisateur.UtilisateursDesktop.DesktopConf %}
+              - {{ desk.Name }} - {{ desk.Os.System }}</BR>
+            {% endfor %}
+          </td>
+      </tr>
+      {% endif %}
+    </table>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}{{ 'Debsmultirem index'|trans }}{% endblock %}
+
+{% block body %}
+    <h1>{{ 'Debsmultirem index'|trans }}</h1>
+
+    <table class="table">
+        <thead>
+            <tr>
+                <th>{{ 'Id'|trans }}</th>
+                <th>{{ 'actions'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for debsmultirem in debsmultirems %}
+            <tr>
+                <td>{{ debsmultirem.id }}</td>
+                <td>
+                    <a href="{{ path('app_debsmultirem_show', {'id': debsmultirem.id}) }}">{{ 'show'|trans }}</a>
+                    <a href="{{ path('app_debsmultirem_edit', {'id': debsmultirem.id}) }}">{{ 'edit'|trans }}</a>
+                </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="2">{{ 'no records found'|trans }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    <a href="{{ path('app_debsmultirem_new') }}">{{ 'Create new'|trans }}</a>
+{% endblock %}

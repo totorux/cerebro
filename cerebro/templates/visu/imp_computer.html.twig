@@ -1,0 +1,11 @@
+{% if printer != "-" %}
+  {% for computer in printer.Computer %}
+{{ computer.numS|upper }}%#%{{ computer.Nom|upper }}%#%{{ computer.IpAdress|upper }}
+  {% endfor %}
+  {% for computer in printer.Office.ordinateurs %}
+{{ computer.numS|upper }}%#%{{ computer.Nom|upper }}%#%{{ computer.IpAdress|upper }}
+  {% endfor %}
+{% endif %}
+{% if ordinateur != "-" %}
+{{ ordinateur.numS|upper }}%#%{{ ordinateur.Nom|upper }}%#%{{ ordinateur.IpAdress|upper }}
+{% endif %}

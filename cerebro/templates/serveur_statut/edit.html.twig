@@ -1,0 +1,11 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Édition du statut du serveur'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Édition du statut du serveur'|trans }}
+{% endblock %}
+{% block nouv_table %}
+{% endblock %}
+{% block table %}
+    {{ include('serveur_statut/_form.html.twig', {'button_label': 'Mettre à jour'}) }}
+{% endblock %}

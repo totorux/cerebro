@@ -1,0 +1,73 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'liste des sites et de leurs réseaux'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Liste des sites et de leurs réseaux'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('ipsite_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+<a href="{{ path('visu_ipsite') }}" class="btn btn-info btn-icon-split">
+  <span class="icon text-white-50">
+    <i class="fas fa-check"></i>
+  </span>
+</a>
+{% endblock %}
+{% block table %}
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+                <th>{{ 'Réseau du site'|trans }}</th>
+                <th>{{ 'Initiales du site'|trans }}</th>
+                <th>{{ 'Statut du dépôt local'|trans }}</th>
+                <th>{{ 'Actions'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for ipsite in ipsites %}
+            <tr>
+                <td>{{ ipsite.IpSite }}</td>
+                <td>{{ ipsite.IniSite }}</td>
+                <td>
+                  <div align="center">
+                    {% if ipsite.StatusID ==  statusidPam %}
+                      <div class="btn btn-success btn-icon-split btn-sm">
+                        <span class="icon text-white-50">
+                          <i class="fas fa-check"></i>
+                        </span>
+                      </div>
+                    {% else  %}
+                      <div class="btn btn-danger btn-icon-split btn-sm">
+                        <span class="icon text-white-50">
+                          <i class="fas fa-exclamation-triangle"></i>
+                        </span>
+                      </div>
+                    {% endif  %}
+                  </div>
+                </td>
+                <td>
+                    <div class="cerebro-actions">
+                      <a href="{{ path('ipsite_show', {'id': ipsite.id}) }}" class="btn btn-success btn-icon-split btn-sm">
+                       <span class="icon text-white-50">
+                        <i class="fas fa-eye"></i>
+                       </span>
+                     </a>
+                     <a href="{{ path('ipsite_edit', {'id': ipsite.id}) }}" class="btn btn-primary btn-icon-split btn-sm">
+                      <span class="icon text-white-50">
+                       <i class="fas fa-edit"></i>
+                      </span>
+                    </a>
+                    </div>
+                </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="4">{{ 'Pas de donnée trouvée'|trans }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

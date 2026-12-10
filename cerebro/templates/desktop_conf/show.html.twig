@@ -1,0 +1,39 @@
+{% extends 'base.html.twig' %}
+
+{% block titre_barre %}<h1 class="m-0">{{ 'DesktopConf'|trans }}</h1>{% endblock %}
+
+{% block title %}{{ 'DesktopConf'|trans }}{% endblock %}
+
+{% block body %}
+    <h1 class="d-lg-none">{{ 'DesktopConf'|trans }}</h1>
+    <table class="table">
+        <tbody>
+            <tr>
+                <th>{{ 'Id'|trans }}</th>
+                <td>{{ desktop_conf.id }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Name'|trans }}</th>
+                <td>{{ desktop_conf.Name }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Syspath'|trans }}</th>
+                <td>{{ desktop_conf.Syspath }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Filefield'|trans }}</th>
+                <td>{{ desktop_conf.Filefield }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Fieldvalue'|trans }}</th>
+                <td>{{ desktop_conf.Fieldvalue }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <a href="{{ path('app_desktop_conf_index') }}">{{ 'back to list'|trans }}</a>
+
+    <a href="{{ path('app_desktop_conf_edit', {'id': desktop_conf.id}) }}">{{ 'edit'|trans }}</a>
+
+    {{ include('desktop_conf/_delete_form.html.twig') }}
+{% endblock %}

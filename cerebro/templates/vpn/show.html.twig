@@ -1,0 +1,73 @@
+{% extends 'datatable_show.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Autorisation d\'accès de %nom%'|trans({'%nom%': vpn.IdUtilisateurs.nom}) }}{% endblock %}
+{% block titre_table %}
+{{ 'Autorisation d\'accès de %nom%'|trans({'%nom%': vpn.IdUtilisateurs.nom}) }}
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('vpn_edit', {'id': vpn.id}) }}" class="btn btn-primary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-edit"></i>
+ </span>
+</a>
+<a href="{{ path('vpn_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+<table class="table">
+    <tbody>
+        <tr>
+            <th>{{ 'Accès VPN'|trans }}</th>
+            <td>
+              {% if vpn.AccesVPN == '0' %}
+                <div class="btn btn-danger btn-icon-split btn-sm">
+                  <span class="icon text-white-50">
+                    <i class="fas fa-info-circle"></i>
+                  </span>
+                  <span class="text">{{ 'Non'|trans }}</span>
+                </div>
+                &nbsp;
+              {% else  %}
+                <div class="btn btn-success btn-icon-split btn-sm">
+                  <span class="icon text-white-50">
+                    <i class="fas fa-check"></i>
+                  </span>
+                  <span class="text">{{ 'Oui'|trans }}</span>
+                </div>
+                &nbsp;
+              {% endif  %}
+            </td>
+        </tr>
+        <tr>
+            <th>{{ 'Accès proxy'|trans }}</th>
+            <td>
+              {% if vpn.AccesProxy == '0' %}
+                <div class="btn btn-danger btn-icon-split btn-sm">
+                  <span class="icon text-white-50">
+                    <i class="fas fa-info-circle"></i>
+                  </span>
+                  <span class="text">{{ 'Non'|trans }}</span>
+                </div>
+                &nbsp;
+              {% else  %}
+                <div class="btn btn-success btn-icon-split btn-sm">
+                  <span class="icon text-white-50">
+                    <i class="fas fa-check"></i>
+                  </span>
+                  <span class="text">{{ 'Oui'|trans }}</span>
+                </div>
+                &nbsp;
+              {% endif  %}
+            </td>
+        </tr>
+    </tbody>
+</table>
+    <div align=right >
+      {{ include('vpn/_delete_form.html.twig') }}
+    </div>
+{% endblock %}

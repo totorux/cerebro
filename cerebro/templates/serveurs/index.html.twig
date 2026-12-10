@@ -1,0 +1,43 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Liste des serveurs'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Liste des serveurs'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('serveurs_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+{% endblock %}
+{% block table %}
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+                <th>{{ 'Nom du serveur'|trans }}</th>
+                <th>{{ 'Adresse'|trans }}</th>
+                <th>{{ 'Arguments de montage fstab'|trans }}</th></th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for serveur in serveurs %}
+            <tr>
+                <td>
+                    <a href="{{ path('serveurs_edit', {'id': serveur.id}) }}" class="btn w-100 btn-outline-primary btn-sm" title="{{ 'Édition du serveur %nomserveur%'|trans({'%nomserveur%': serveur.NomServeur}) }}">
+                      <span class="icon">
+                      <i class="fas fa-edit me-1"></i>{{ serveur.NomServeur }}
+                      </span>
+                    </a>
+                </td>
+                <td>{{ serveur.Adresse }}</td>
+                <td>{{ serveur.OptionMontage }}</td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="4">{{ 'Pas de donnée trouvée'|trans }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

@@ -1,0 +1,21 @@
+{{ form_start(form, {attr: {
+  'data-wait': 'Envoi du deb en cours…'|trans,
+  'data-wait-detail': 'Le transfert peut prendre un moment pour un gros fichier, merci de ne pas fermer la page.'|trans
+}}) }}
+{{ form_label(form.File) }}
+{{ form_widget(form.File, {
+  attr: {
+      'placeholder': 'Choisir un fichier deb'
+  }
+})}}
+<div class="d-flex flex-wrap gap-2 mt-3">
+<div class="btn btn-danger">
+  <span class="text">{{ 'Après l\'ajout d\'un deb, pensez à mettre à jour le dépôt de test !'|trans }}</span>
+</div>
+</br></br>
+  {{ form_widget(form.save) }}
+  {{ form_widget(form.saveAndAdd) }}
+  {{ form_widget(form.saveAndConstruct) }}
+</div>
+{{ form_end(form) }}
+{{ include('_wait_overlay.html.twig') }}

@@ -1,0 +1,51 @@
+{#
+  Pages d'erreur (production) : page autonome, dans le style de la page de connexion.
+  Aucun menu ni requête en base : elle doit s'afficher même si la base de données ou la session sont en panne.
+  EN: error pages (production): standalone page, login page style; no menu nor database query, so it shows
+      even when the database or the session are down.
+  Blocs : icone, couleur (primary / danger / warning), titre, texte, boutons, reference.
+#}
+<!DOCTYPE html>
+<html lang="{{ app.request.locale|default('fr') }}" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>CEREBRO : {% block titre %}{{ status_code }}{% endblock %}</title>
+  <link rel="icon" href="{{ asset('assets/favicon.ico') }}" sizes="any">
+  <link rel="icon" href="{{ asset('assets/cerebro/img/cerebro-icone.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ asset('assets/vendor/source-sans-3/source-sans-3.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/vendor/fontawesome/css/all.min.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/vendor/adminlte/css/adminlte.min.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/cerebro/cerebro.css') }}">
+</head>
+<body class="login-page cerebro-login cerebro-erreur d-flex align-items-center justify-content-center">
+  <main class="login-box p-3">
+    <div class="login-logo text-center mb-3">
+      <img src="{{ asset('assets/cerebro/img/cerebro-icone.svg') }}" alt="" class="cerebro-login-icone me-2"><b>CEREBRO</b>
+    </div>
+    {% set couleur %}{% block couleur %}primary{% endblock %}{% endset %}
+    <div class="card shadow-lg border-0">
+      <div class="card-body login-card-body p-4 text-center">
+        <i class="fas {% block icone %}fa-circle-exclamation{% endblock %} fa-2x text-{{ couleur|trim }}" aria-hidden="true"></i>
+        <div class="cerebro-erreur-code text-{{ couleur|trim }}">{{ status_code }}</div>
+        <h1 class="h5 fw-semibold mb-2">{{ block('titre') }}</h1>
+        <p class="text-body-secondary mb-4">{% block texte %}{% endblock %}</p>
+        <div class="d-grid gap-2">
+          {% block boutons %}
+            <a href="{{ path('accueil') }}" class="btn btn-primary"><i class="fas fa-home me-1"></i>{{ 'Retour à l\'accueil'|trans }}</a>
+          {% endblock %}
+        </div>
+        {% block reference %}{% endblock %}
+      </div>
+    </div>
+    <div class="text-center mt-3 cerebro-login-langues">
+      {% for code, nom in cerebro_langues.disponibles %}
+        {% if not loop.first %}<span class="mx-1">·</span>{% endif %}
+        {% set drapeau %}<img src="{{ asset('assets/cerebro/img/drapeaux/' ~ code ~ '.svg') }}" class="cerebro-drapeau me-1" alt="">{% endset %}
+        {% if code == app.request.locale %}<strong>{{ drapeau }}{{ nom }}</strong>{% else %}<a href="{{ path('changer_langue', {langue: code}) }}" lang="{{ code }}">{{ drapeau }}{{ nom }}</a>{% endif %}
+      {% endfor %}
+    </div>
+  </main>
+</body>
+</html>

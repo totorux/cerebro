@@ -1,0 +1,8 @@
+{% if chk == 0 %}
+{% for utildesktop in utildesktops %}
+{{ login }}%#%{{ utildesktop.Name }}%#%{{ utildesktop.Script }}
+{% endfor %}
+{% for servdesk in servdesks %}
+{{ login }}%#%{{ servdesk.Name }}%#%{{ servdesk.Script }}
+{% endfor %}
+{% endif %}

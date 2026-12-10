@@ -1,0 +1,23 @@
+{% extends 'base.html.twig' %}
+
+{% block titre_barre %}<h1 class="m-0">{{ 'UtilisateursDesktop'|trans }}</h1>{% endblock %}
+
+{% block title %}{{ 'UtilisateursDesktop'|trans }}{% endblock %}
+
+{% block body %}
+    <h1 class="d-lg-none">{{ 'UtilisateursDesktop'|trans }}</h1>
+    <table class="table">
+        <tbody>
+            <tr>
+                <th>{{ 'Id'|trans }}</th>
+                <td>{{ utilisateurs_desktop.id }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <a href="{{ path('app_utilisateurs_desktop_index') }}">{{ 'back to list'|trans }}</a>
+
+    <a href="{{ path('app_utilisateurs_desktop_edit', {'id': utilisateurs_desktop.id}) }}">{{ 'edit'|trans }}</a>
+
+    {{ include('utilisateurs_desktop/_delete_form.html.twig') }}
+{% endblock %}

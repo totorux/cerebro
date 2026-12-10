@@ -1,0 +1,7 @@
+{% if assetExists( asset('ovpn/'~ login ~'.ovpn') ) %}
+{{login}}
+{% elseif assetExists( asset('ovpn/'~ login ~'.conf') ) %}
+{{login}}
+{% else %}
+Pas_de_VPN
+{% endif %}

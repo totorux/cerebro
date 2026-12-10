@@ -1,0 +1,48 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+{% block title %}CEREBRO: {{ 'Liste des certificats'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Liste des certificats'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('certificate_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+{% endblock %}
+{% block table %}
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+              <th>{{ 'Nom'|trans }}</th>
+              <th>{{ 'Fichier'|trans }}</th>
+              <th>{{ 'Date de création'|trans }}</th>
+              <th>{{ 'Date d\'expiration'|trans }}</th>
+              <th>{{ 'Actions'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for certificate in certificates %}
+            <tr>
+                <td>{{ certificate.Nom }}</td>
+                <td>
+                {% if assetExists( asset('cert/'~ certificate.Fichier ~'') ) %}
+                  <a href="{{ asset('cert/' ~ certificate.Fichier) }}">{{certificate.Fichier}}</a>
+                {% else %}
+                    {{ 'Pas de fichier !'|trans }}
+                {% endif %}
+                </td>
+                <td>{{ certificate.Datecreation ? certificate.Datecreation|date('d-m-Y') : '' }}</td>
+                <td>{{ certificate.Dateexpiration ? certificate.Dateexpiration|date('d-m-Y') : '' }}</td>
+                <td>
+                    {{ include('certificate/_delete_form.html.twig') }}
+                </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="6">{{ 'Pas de données'|trans }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

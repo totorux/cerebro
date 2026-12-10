@@ -1,0 +1,23 @@
+{% extends 'base.html.twig' %}
+
+{% block titre_barre %}<h1 class="m-0">{{ 'UtilisateursTse'|trans }}</h1>{% endblock %}
+
+{% block title %}{{ 'UtilisateursTse'|trans }}{% endblock %}
+
+{% block body %}
+    <h1 class="d-lg-none">{{ 'UtilisateursTse'|trans }}</h1>
+    <table class="table">
+        <tbody>
+            <tr>
+                <th>{{ 'Id'|trans }}</th>
+                <td>{{ utilisateurs_tse.id }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <a href="{{ path('utilisateurs_tse_index') }}">{{ 'back to list'|trans }}</a>
+
+    <a href="{{ path('utilisateurs_tse_edit', {'id': utilisateurs_tse.id}) }}">{{ 'edit'|trans }}</a>
+
+    {{ include('utilisateurs_tse/_delete_form.html.twig') }}
+{% endblock %}

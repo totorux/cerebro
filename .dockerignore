@@ -1,0 +1,22 @@
+.git
+.gitignore
+docker-compose.yml
+env.example
+README.md
+**/.env.local
+**/.env.local.php
+cerebro/var
+cerebro/vendor
+cerebro/.phpunit.cache
+cerebro/public/app/*
+cerebro/public/cert/*
+cerebro/public/desktop/*
+cerebro/public/ovpn/*
+cerebro/public/ppd/*
+cerebro/public/tse/*
+# Poste de développement : configuration et données locales, inutiles à l'image
+.env
+local-data
+local.sh
+docker-compose.local.yml
+env.local.example

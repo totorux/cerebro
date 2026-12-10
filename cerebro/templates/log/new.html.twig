@@ -1,0 +1,12 @@
+{% extends 'base.html.twig' %}
+
+{% block titre_barre %}<h1 class="m-0">{{ 'Create new Log'|trans }}</h1>{% endblock %}
+
+{% block title %}{{ 'New Log'|trans }}{% endblock %}
+
+{% block body %}
+    <h1 class="d-lg-none">{{ 'Create new Log'|trans }}</h1>
+    {{ include('log/_form.html.twig') }}
+
+    <a href="{{ path('app_log_index') }}">{{ 'back to list'|trans }}</a>
+{% endblock %}

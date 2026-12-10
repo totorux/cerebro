@@ -1,0 +1,95 @@
+{% extends 'multi_show-AdminLTE.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Ordinateur : %nom%'|trans({'%nom%': ordinateur.Nom}) }}{% endblock %}
+{% block titre_table %}
+{{ 'Ordinateur : %nom%'|trans({'%nom%': ordinateur.Nom}) }}
+{% endblock %}
+{% block nouv_table %}
+<div align=right>
+<a href="{{ path('ordinateur_edit', {'id': ordinateur.id}) }}" class="btn btn-primary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-edit"></i>
+ </span>
+</a>
+<a href="{{ path('ordinateur_index') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-list-alt"></i>
+ </span>
+</a>
+</div>
+{% endblock %}
+{% block table %}
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+            <tr>
+                <th>{{ 'Numéro S du poste'|trans }}</th>
+                <td>{{ ordinateur.numS }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Nom du poste'|trans }}</th>
+                <td>{{ ordinateur.Nom }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'Services de rattachement'|trans }}</th>
+                <td>
+                {% for service in ordinateur.services %}
+                  {{ service.nom }}
+                {% endfor %}
+               </td>
+            </tr>
+            <tr>
+                <th>{{ 'Utilisateurs de rattachement'|trans }}</th>
+                <td>
+                {% for utilisateur in ordinateur.utilisateurs %}
+                  {{ utilisateur.nom }}
+                {% endfor %}
+              </td>
+            </tr>
+            <tr>
+                <th>{{ 'Dépôt'|trans }}</th>
+                <td>
+                {% if ordinateur.RepoType %}
+                  {% set type_depot = ordinateur.RepoType|lower %}
+                  <span class="badge rounded-pill cerebro-depot cerebro-depot-{{ type_depot starts with 'stable' ? 'stable' : (type_depot starts with 'testing' ? 'testing' : 'autre') }}">{{ ordinateur.RepoType }}</span>
+                  <div class="small mt-2">
+                    {% if ordinateur.RepoDepot %}{{ 'Dépôt utilisé :'|trans }} <strong>{{ ordinateur.RepoDepot }}</strong><br>{% endif %}
+                    {% if ordinateur.RepoMode %}
+                      {{ 'Site détecté :'|trans }} {{ ordinateur.RepoSite ?: 'aucun'|trans }}
+                      ({{ 'Mode du paquet :'|trans }} {{ (ordinateur.RepoMode == 'unique' ? 'dépôt unique' : 'plusieurs dépôts')|trans }})<br>
+                    {% endif %}
+                    <span class="text-body-secondary">
+                    {% if ordinateur.RepoDate %}
+                      {{ 'Signalé par le poste le %date%'|trans({'%date%': ordinateur.RepoDate|date('d/m/Y H:i')}) }}
+                      {% if ordinateur.RepoDate < date('-7 days') %}<i class="far fa-clock ms-1" title="{{ 'Signalement de plus de 7 jours'|trans }}"></i>{% endif %}
+                    {% else %}
+                      {{ 'Signalement ancien (date inconnue) : cerebro-cli à mettre à jour'|trans }}
+                    {% endif %}
+                    </span>
+                  </div>
+                {% else %}
+                  <span class="text-body-secondary">{{ 'Non remonté (cerebro-cli à mettre à jour)'|trans }}</span>
+                {% endif %}
+                </td>
+            </tr>
+            {# Clé de chiffrement des mots de passe transmis (premier arrivé) / Encryption key of the passwords sent (first come) #}
+            <tr>
+                <th>{{ 'Clé de chiffrement des mots de passe'|trans }}</th>
+                <td>
+                {{ include('ordinateur/_cle_mdp.html.twig', {retour: 'show'}) }}
+                </td>
+            </tr>
+            <tr>
+                <th>{{ 'Imprimantes'|trans }}</th>
+                <td>
+                    {% for imp in ordinateur.printers %}
+                      - <a href="{{ path('app_printer_edit', {'id': imp.id}) }}">{{ imp.InventoryNumber }} - {{ imp.Name }}</a>
+                      {% if imp.IpAddress %}({{ imp.IpAddress }}){% endif %}<br>
+                    {% else %}
+                      <span class="text-muted">{{ 'Aucune imprimante'|trans }}</span>
+                    {% endfor %}
+              </td>
+            </tr>
+    </table>
+    <div align=right >
+    {{ include('ordinateur/_delete_form.html.twig') }}
+  </div>
+{% endblock %}

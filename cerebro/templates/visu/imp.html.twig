@@ -1,0 +1,16 @@
+{% for pcprint in ordinateur.printers ?? [] %}
+  {% for conf in pcprint.Model.imprimantesPilotes %}
+    {% if pcprint.Published == '1' %}
+{{ nompc|upper }}%#%{{ pcprint.IpAddress }}%#%{{ pcprint.Name|upper }}_{{ conf.Nom|upper }}%#%{{ conf.ppd }}%#%{{ conf.Hash }}
+    {% endif %}
+  {% endfor %}    
+{% endfor %}
+{% if chkgroupe == 1 %}
+  {% for servprint in servprints %}
+    {% for conf in servprint.Model.imprimantesPilotes %}
+      {% if servprint.Published == '1' %}
+{{ nompc|upper }}%#%{{ servprint.IpAddress }}%#%{{ servprint.Name|upper }}_{{ conf.Nom|upper }}%#%{{ conf.ppd }}%#%{{ conf.Hash }}
+      {% endif %}
+    {% endfor %}
+  {% endfor %}
+{% endif %}

@@ -1,0 +1,17 @@
+{# Fiche du partage et attribution aux utilisateurs / share page and user assignment #}
+{% extends 'attribution/fiche.html.twig' %}
+{% block titre_fiche %}{{ 'Partage %nompartage%'|trans({'%nompartage%': ressource.NomPartage}) }}{% endblock %}
+{% block titre_carte %}{{ 'Partage'|trans }}{% endblock %}
+{% block lien_editer %}{{ path('partages_edit', {'id': ressource.id}) }}{% endblock %}
+{% block lien_liste %}{{ path('partages_index') }}{% endblock %}
+{% block caracteristiques %}
+  <tr><th>{{ 'Nom'|trans }}</th><td>{{ ressource.NomPartage }}</td></tr>
+  <tr><th>{{ 'Serveur'|trans }}</th><td>{{ ressource.Serveur ? ressource.Serveur.NomServeur ~ ' (' ~ ressource.Serveur.Adresse ~ ')' : '—' }}</td></tr>
+  {% if ressource.Serveur %}
+    <tr><th>{{ 'Chemin'|trans }}</th><td><code class="text-body">//{{ ressource.Serveur.Adresse|lower }}/{{ ressource.NomPartage|lower }}</code></td></tr>
+  {% endif %}
+  {# Mêmes options que celles envoyées aux postes / same options as sent to computers #}
+  {% set options = ressource.Serveur and ressource.Serveur.OptionMontage ? ressource.Serveur.OptionMontage : ressource.Arguments %}
+  <tr><th>{{ 'Options de montage'|trans }}</th><td class="text-break small">{{ options ?: '—' }}</td></tr>
+  <tr><th>{{ 'Service'|trans }}</th><td>{{ ressource.IdService ? ressource.IdService.Nom : '—' }}</td></tr>
+{% endblock %}

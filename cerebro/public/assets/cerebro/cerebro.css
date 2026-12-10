@@ -1,0 +1,291 @@
+/* =========================================================================
+   Cerebro — habillage AdminLTE 4 (Bootstrap 5.3)
+   Couleur principale : #2b53c5 (menu latéral, couleur principale)
+   ========================================================================= */
+:root {
+  --cerebro-bleu: #2b53c5;
+  --cerebro-bleu-fonce: #1f3fa8;
+  --cerebro-accent: #ffc107;
+  --bs-primary: var(--cerebro-bleu);
+  --bs-primary-rgb: 43, 83, 197;
+  --bs-link-color: var(--cerebro-bleu);
+  --bs-link-color-rgb: 43, 83, 197;
+  --bs-link-hover-color: var(--cerebro-bleu-fonce);
+}
+body { font-family: "Source Sans 3", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+
+.btn-primary {
+  --bs-btn-bg: var(--cerebro-bleu);
+  --bs-btn-border-color: var(--cerebro-bleu);
+  --bs-btn-hover-bg: var(--cerebro-bleu-fonce);
+  --bs-btn-hover-border-color: var(--cerebro-bleu-fonce);
+  --bs-btn-active-bg: var(--cerebro-bleu-fonce);
+  --bs-btn-active-border-color: var(--cerebro-bleu-fonce);
+}
+.btn-outline-primary {
+  --bs-btn-color: var(--cerebro-bleu);
+  --bs-btn-border-color: var(--cerebro-bleu);
+  --bs-btn-hover-bg: var(--cerebro-bleu);
+  --bs-btn-hover-border-color: var(--cerebro-bleu);
+  --bs-btn-active-bg: var(--cerebro-bleu-fonce);
+}
+.card-primary.card-outline { border-top: 3px solid var(--cerebro-bleu); }
+.text-primary { color: var(--cerebro-bleu) !important; }
+
+/* ---- Menu latéral : fond bleu (couleur principale), entrées de premier niveau en « boutons » ---- */
+.app-sidebar.cerebro-sidebar {
+  --lte-sidebar-bg: var(--cerebro-bleu);
+  background-color: var(--cerebro-bleu) !important;
+}
+.cerebro-sidebar .sidebar-brand { border-bottom-color: rgba(255, 255, 255, .2); }
+.cerebro-sidebar .brand-link { color: #fff; text-decoration: none; display: flex; align-items: center; gap: .6rem; }
+.cerebro-sidebar .cerebro-brand-icon { width: 2rem; height: auto; max-height: 2.2rem; opacity: 1; box-shadow: none; }
+.cerebro-sidebar .brand-text { font-size: 1.35rem; letter-spacing: .03em; }
+
+/* Menu un peu plus étroit (AdminLTE : 250px) et éléments centrés (largeur auto : marges égales des deux côtés) */
+:root { --lte-sidebar-width: 230px; }
+.cerebro-sidebar .sidebar-wrapper { padding-left: .75rem !important; padding-right: .75rem !important; }
+.cerebro-sidebar .sidebar-menu > .nav-item { margin: 0 0 6px; }
+.cerebro-sidebar .sidebar-menu > .nav-item > .nav-link {
+  background-color: rgba(255, 255, 255, .10);
+  border: 1px solid rgba(255, 255, 255, .15);
+  border-radius: .5rem;
+  color: #fff;
+  font-weight: 600;
+  letter-spacing: .01em;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .15);
+  transition: background-color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+.cerebro-sidebar .sidebar-menu > .nav-item > .nav-link .nav-icon { color: var(--cerebro-accent); }
+/* Flèche des sections plus près du bord : le titre le plus long (« Dépôts et paquets ») ne passe plus dessous
+   EN: section arrow closer to the edge so the longest title no longer runs under it */
+.cerebro-sidebar .sidebar-menu > .nav-item > .nav-link > p > .nav-arrow { right: .5rem !important; font-size: .8rem; }
+.cerebro-sidebar .sidebar-menu > .nav-item > .nav-link:hover {
+  background-color: rgba(255, 255, 255, .22);
+  transform: translateX(2px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, .25);
+}
+.cerebro-sidebar .sidebar-menu > .nav-item.menu-open > .nav-link,
+.cerebro-sidebar .sidebar-menu > .nav-item > .nav-link.active {
+  background-color: #fff !important;
+  color: var(--cerebro-bleu-fonce) !important;
+  border-color: #fff;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .3);
+}
+.cerebro-sidebar .sidebar-menu > .nav-item.menu-open > .nav-link .nav-icon,
+.cerebro-sidebar .sidebar-menu > .nav-item > .nav-link.active .nav-icon { color: var(--cerebro-bleu-fonce); }
+
+/* Sous-menu indenté avec trait de rattachement */
+.cerebro-sidebar .sidebar-menu > .nav-item > .nav-treeview {
+  margin: 4px 0 4px 1.1rem;
+  padding-left: .4rem;
+  border-left: 2px solid rgba(255, 255, 255, .25);
+}
+.cerebro-sidebar .nav-treeview > .nav-item > .nav-link { font-size: .95rem; color: rgba(255, 255, 255, .9); }
+.cerebro-sidebar .nav-treeview > .nav-item > .nav-link:hover { color: #fff; background-color: rgba(255, 255, 255, .12); }
+.cerebro-sidebar .nav-treeview > .nav-item > .nav-link.active {
+  background-color: rgba(255, 255, 255, .18) !important;
+  color: #fff !important;
+  box-shadow: inset 4px 0 0 var(--cerebro-accent);
+  font-weight: 600;
+}
+.sidebar-mini.sidebar-collapse .cerebro-sidebar .sidebar-menu > .nav-item > .nav-treeview { margin-left: 0; padding-left: 0; border-left: 0; }
+
+/* ---- Boutons « icône + texte » hérités de SB Admin (btn-icon-split) ---- */
+.btn-icon-split { display: inline-flex; align-items: stretch; padding: 0; overflow: hidden; }
+.btn-icon-split .icon { display: inline-flex; align-items: center; padding: .375rem .6rem; background: rgba(0, 0, 0, .15); }
+.btn-icon-split .text { display: inline-flex; align-items: center; padding: .375rem .75rem; }
+.btn-icon-split.btn-sm .icon, .btn-icon-split.btn-sm .text { padding: .25rem .5rem; }
+.btn-icon-split .icon:only-child { background: transparent; }
+.text-white-50 { color: rgba(255, 255, 255, .75) !important; }
+
+/* ---- Cartes, tableaux, formulaires ---- */
+.cerebro-actions:empty { display: none; }
+.cerebro-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.card-title { font-size: 1.15rem; }
+table.dataTable td, table.dataTable th { vertical-align: middle; }
+/* Colonne « Affectée à / Attribué à » : triée sur un nombre mais alignée à gauche comme le texte
+   EN: "Assigned to" column: sorted on a number but left-aligned like text */
+table.dataTable th.cerebro-gauche, table.dataTable td.cerebro-gauche { text-align: left !important; }
+table.dataTable th.cerebro-gauche div.dt-column-header { flex-direction: row !important; }
+div.dt-container div.dt-buttons { margin-bottom: .5rem; }
+.form-control[type="file"] { padding: .375rem .75rem; }
+.select2-container { width: 100% !important; }
+/* Formulaires Symfony : espacement entre champs */
+form > div > .mb-3:last-child, form .mb-3:last-child { margin-bottom: 1rem; }
+
+/* ---- Infobulle (ancienne cerebro.css) ---- */
+.element { width: 100px; background-color: rgba(0, 0, 0, .3); margin: 20px auto 0; }
+.infobulle {
+  transform: scale(0) rotateX(-180deg); position: absolute; background-color: #2e3048; color: #fff;
+  border-radius: 5px; padding: 8px; margin-top: 10px; box-shadow: 1px 1px 0 .5px rgba(0, 0, 0, .3);
+  border-bottom: 3px solid rgba(255, 255, 255, .3); transition: 1s;
+}
+.element:hover > .infobulle { transform: scale(1) rotateX(0deg); }
+
+/* ---- Page de connexion ---- */
+.cerebro-login { min-height: 100vh; background: linear-gradient(135deg, var(--cerebro-bleu) 0%, var(--cerebro-bleu-fonce) 100%); }
+.cerebro-login .login-box { width: 100%; max-width: 400px; }
+.cerebro-login .login-logo { color: #fff; font-size: 2.2rem; font-weight: 300; }
+.cerebro-login .cerebro-login-icone { width: 2.6rem; height: auto; vertical-align: -.35rem; }
+.cerebro-login .cerebro-login-img { width: 140px; max-width: 45%; height: auto; }
+/* Carte de connexion aux angles arrondis (AdminLTE met login-card-body à angle droit) */
+.cerebro-login .card, .cerebro-login .login-card-body { border-radius: 1rem; }
+.cerebro-login .card { overflow: hidden; }
+
+/* Accueil : contacts des postes par heure (carte « Derniers postes ayant contacté le serveur ») */
+.cerebro-contacts-horaires { padding: .5rem .75rem .35rem; }
+.cerebro-contacts-barres { display: flex; align-items: flex-end; gap: 3px; height: 44px; }
+.cerebro-contacts-barres span { flex: 1 1 0; min-height: 2px; border-radius: 1px 1px 0 0; background: #85b7eb; }
+.cerebro-contacts-barres span.pic { background: var(--cerebro-bleu-fonce); }
+.cerebro-contacts-barres span.courante { outline: 1.5px solid var(--cerebro-accent); outline-offset: 1px; }
+.cerebro-contacts-barres span.a-venir { background: var(--bs-border-color); }
+.cerebro-contacts-axe { display: flex; gap: 3px; font-size: .7rem; line-height: 1.2; color: var(--bs-secondary-color); padding-top: 2px; }
+.cerebro-contacts-axe span { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: visible; }
+/* Accueil : mises à jour des postes sur 7 jours, jour par jour / Dashboard: computer updates over 7 days, per day */
+.cerebro-maj-semaine { padding: .6rem .75rem .4rem; }
+.cerebro-maj-semaine .progress { height: 6px; }
+.cerebro-maj-barres { display: flex; align-items: flex-end; gap: 8px; }
+.cerebro-maj-jour { flex: 1 1 0; display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
+.cerebro-maj-zone { height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.cerebro-maj-nb { font-size: .7rem; line-height: 1.1; text-align: center; color: var(--bs-secondary-color); min-height: .8rem; }
+.cerebro-maj-barre { display: block; width: 100%; max-width: 3rem; min-height: 2px; border-radius: 2px 2px 0 0; background: #97c459; }
+.cerebro-maj-barre.pic { background: var(--bs-success); }
+.cerebro-maj-jour.aujourdhui .cerebro-maj-barre { outline: 1.5px solid var(--cerebro-accent); outline-offset: 1px; }
+.cerebro-maj-axe { display: flex; gap: 8px; font-size: .7rem; line-height: 1.2; color: var(--bs-secondary-color); padding-top: 3px; }
+.cerebro-maj-axe span { flex: 1 1 0; text-align: center; white-space: nowrap; }
+.cerebro-maj-axe span.aujourdhui { font-weight: 600; color: var(--bs-body-color); }
+
+/* Accueil : prérequis de l'import, phrase complète au survol / Dashboard: import prerequisites, full sentence on hover */
+.cerebro-prerequis { cursor: help; border-bottom: 1px dotted currentColor; }
+
+/* Titre de page dans la barre du haut (accueil) */
+.cerebro-titre-barre { min-width: 0; }
+.cerebro-titre-barre h1 { font-size: 1.15rem; font-weight: 600; white-space: nowrap; }
+.cerebro-titre-barre span { font-size: .875rem; }
+/* Sans bandeau de titre, un peu d'air au-dessus du contenu */
+.app-main > .app-content:first-child { padding-top: 1rem; }
+
+/* Comptes Cerebro : matrice des droits par groupe */
+.cerebro-droit { display: inline-block; min-width: 1.5em; padding: 0 .3em; border-radius: .25rem; font-size: .75rem; font-weight: 700; line-height: 1.5; text-align: center; }
+.cerebro-droit-modification { background: var(--cerebro-bleu); color: #fff; }
+.cerebro-droit-lecture { background: #cfe2ff; color: #084298; }
+.cerebro-droit-partiel { background: #fff3cd; color: #664d03; border: 1px solid #ffda6a; }
+.cerebro-matrice th.cerebro-matrice-outil { width: 2.2rem; }
+.cerebro-droits-form td:not(:first-child) { width: 7.5rem; }
+.cerebro-acces-groupes .form-check { margin-bottom: .25rem; }
+/* Bouton du compte connecté toujours sur une ligne */
+.app-header .btn { white-space: nowrap; }
+/* Matrice des droits : boutons radio centrés dans leur colonne */
+.cerebro-droits-form .form-check { display: inline-block; padding-left: 0; margin: 0; min-height: 0; }
+.cerebro-droits-form .form-check-input { float: none; margin: 0; }
+/* Lien sans droit suffisant : texte conservé, lien inactif */
+a.cerebro-lien-inactif { pointer-events: none; cursor: default; }
+a.cerebro-lien-inactif:not(.btn) { color: inherit; text-decoration: none; }
+/* Page de connexion : choix de la langue */
+.cerebro-login-langues { color: rgba(255,255,255,.75); font-size: .9rem; }
+/* Pages d'erreur 404 / 500 / autres, même habillage que la connexion / Error pages, same look as the login page */
+.cerebro-erreur .login-box { max-width: 420px; }
+.cerebro-erreur-code { font-size: 3.5rem; font-weight: 600; line-height: 1; margin: .4rem 0 .5rem; }
+.cerebro-erreur-ref { font-family: var(--bs-font-monospace); font-size: .78rem; color: var(--bs-secondary-color); word-break: break-all; }
+.cerebro-login-langues a { color: #fff; }
+
+/* Drapeaux du choix de langue (même taille pour tous, le drapeau britannique 2:1 est recadré) */
+.cerebro-drapeau { width: 1.35em; height: .9em; object-fit: cover; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.18); vertical-align: -.1em; }
+
+/* Liste des VPN : boutons d'accès de même taille, sur une seule ligne, date discrète sous chaque bouton */
+.cerebro-vpn-acces { display: flex; flex-wrap: nowrap; gap: .35rem; align-items: flex-start; }
+.cerebro-vpn-acces .acces { flex: 0 0 6.25rem; width: 6.25rem; text-align: center; }
+.cerebro-vpn-acces .acces .btn,
+.cerebro-vpn-fichiers .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+  height: 1.9rem; padding: 0 .5rem; font-size: .8rem; line-height: 1; white-space: nowrap;
+}
+.cerebro-vpn-acces .acces .btn { width: 100%; }
+.cerebro-vpn-acces .acces .btn i,
+.cerebro-vpn-fichiers .btn i { font-size: .85rem; }
+.cerebro-vpn-acces .acces-date { display: block; min-height: .9rem; margin-top: .2rem; font-size: .68rem; line-height: .9rem; color: var(--bs-secondary-color); white-space: nowrap; }
+/* Fichiers de configuration : boutons identiques, même couleur */
+.cerebro-vpn-fichiers { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.cerebro-vpn-fichiers .btn { min-width: 6.5rem; }
+.cerebro-vpn-fichiers .vpn-sans-fichier { font-size: .8rem; color: var(--bs-secondary-color); }
+.cerebro-vpn-fichiers .vpn-partage { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
+.cerebro-vpn-fichiers .vpn-partage-statut { font-size: .68rem; color: var(--bs-secondary-color); }
+
+/* Couleur « info » : bleu-vert #17a2b8 (texte blanc) à la place du cyan clair #0dcaf0 de Bootstrap 5,
+   dans toute l'application (badges, boutons, cartes, alertes, textes, bordures) */
+:root, [data-bs-theme=light] {
+  --bs-info: #17a2b8;
+  --bs-info-rgb: 23, 162, 184;
+  --bs-info-text-emphasis: #095661;
+  --bs-info-bg-subtle: #d1ecf1;
+  --bs-info-border-subtle: #a2d8e2;
+}
+.text-bg-info { color: #fff !important; background-color: RGBA(23, 162, 184, var(--bs-bg-opacity, 1)) !important; }
+.card-info, .text-bg-info { --lte-card-variant-bg: #17a2b8; --lte-card-variant-bg-rgb: 23, 162, 184; --lte-card-variant-color: #fff; --lte-card-variant-color-rgb: 255, 255, 255; }
+.btn-info {
+  --bs-btn-color: #fff; --bs-btn-bg: #17a2b8; --bs-btn-border-color: #17a2b8;
+  --bs-btn-hover-color: #fff; --bs-btn-hover-bg: #138496; --bs-btn-hover-border-color: #117a8b;
+  --bs-btn-focus-shadow-rgb: 58, 176, 195;
+  --bs-btn-active-color: #fff; --bs-btn-active-bg: #117a8b; --bs-btn-active-border-color: #10707f;
+  --bs-btn-disabled-color: #fff; --bs-btn-disabled-bg: #17a2b8; --bs-btn-disabled-border-color: #17a2b8;
+}
+.btn-outline-info {
+  --bs-btn-color: #17a2b8; --bs-btn-border-color: #17a2b8;
+  --bs-btn-hover-color: #fff; --bs-btn-hover-bg: #17a2b8; --bs-btn-hover-border-color: #17a2b8;
+  --bs-btn-focus-shadow-rgb: 23, 162, 184;
+  --bs-btn-active-color: #fff; --bs-btn-active-bg: #17a2b8; --bs-btn-active-border-color: #17a2b8;
+  --bs-btn-disabled-color: #17a2b8; --bs-btn-disabled-border-color: #17a2b8;
+}
+
+/* Colonnes « Actions » des tableaux : boutons alignés sur une ligne, même espacement */
+.cerebro-actions { display: flex; justify-content: center; align-items: center; gap: .25rem; flex-wrap: nowrap; }
+.cerebro-actions > form { display: inline-flex; margin: 0; }
+
+/* Gestion des dépôts : bouton « Mettre à jour » et badge « action en cours » */
+.cerebro-btn-maj { display: inline-flex; align-items: center; gap: .4rem; border-radius: 2rem; padding: .3rem .9rem; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.15); transition: transform .15s ease, box-shadow .15s ease; }
+.cerebro-btn-maj i { font-size: 1rem; transition: transform .4s ease; }
+.cerebro-btn-maj:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(0,0,0,.2); }
+.cerebro-btn-maj:hover i { transform: rotate(180deg); }
+.cerebro-badge-encours { font-weight: 500; padding: .45em .9em; }
+
+/* ---- Pied du menu latéral : version, licence, « À propos » ---- */
+.app-sidebar.cerebro-sidebar { display: flex; flex-direction: column; }
+.cerebro-sidebar .sidebar-wrapper { flex: 1 1 auto; min-height: 0; height: auto !important; }
+.cerebro-sidebar-pied { flex: 0 0 auto; border-top: 1px solid rgba(255, 255, 255, .2); padding: .3rem .9rem; }
+.cerebro-sidebar-pied-lien { display: flex; align-items: center; gap: .5rem; color: rgba(255, 255, 255, .78); text-decoration: none; font-size: .8rem; line-height: 1.6; }
+.cerebro-sidebar-pied-lien:hover { color: #fff; }
+.cerebro-sidebar-pied-icone { color: var(--cerebro-accent); font-size: .9rem; }
+.sidebar-mini.sidebar-collapse .app-sidebar:not(:hover) .cerebro-sidebar-pied-texte { display: none; }
+
+/* ---- Page « À propos » ---- */
+.cerebro-apropos-logo { width: 64px; height: auto; }
+.cerebro-apropos-tuile { background: var(--bs-tertiary-bg); border-radius: .5rem; padding: .6rem .8rem; height: 100%; }
+.cerebro-apropos details > summary { list-style: none; }
+.cerebro-apropos details > summary::-webkit-details-marker { display: none; }
+.cerebro-apropos-licence { max-height: 28rem; overflow: auto; background: var(--bs-tertiary-bg); border-radius: .5rem; padding: .8rem 1rem; font-size: .78rem; white-space: pre-wrap; }
+
+/* ---- Titres de blocs du menu latéral (Parc, Ressources attribuées…) ---- */
+.cerebro-sidebar .sidebar-menu > .nav-header {
+  color: rgba(255, 255, 255, .62); font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  padding: .35rem .6rem .2rem; margin: 0;
+}
+.sidebar-mini.sidebar-collapse .app-sidebar:not(:hover) .sidebar-menu > .nav-header { display: none; }
+
+/* ---- Groupes et droits : blocs du menu ---- */
+.cerebro-droits-bloc-titre, .cerebro-matrice-bloc { font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--bs-secondary-color); }
+.cerebro-droits-bloc-titre { padding-top: .9rem !important; border-bottom: 0; }
+
+/* Dépôt signalé par le poste (liste et fiche des ordinateurs) / Repository reported by the computer */
+.cerebro-depot { font-weight: 600; cursor: help; }
+.cerebro-depot-stable { background: #d1e7dd; color: #0a3622; }
+.cerebro-depot-testing { background: #fff3cd; color: #664d03; }
+.cerebro-depot-officiel, .cerebro-depot-proxy, .cerebro-depot-autre { background: #e2e3e5; color: #2b2f32; }
+.cerebro-depot-ancien { opacity: .55; }
+.cerebro-bulle-depot .tooltip-inner { max-width: 380px; text-align: left; }
+/* Paquets à supprimer (admin/os/) : liste et conflits au survol des badges / Packages to remove: list and conflicts on badge hover */
+.cerebro-bulle-paquets .tooltip-inner{max-width:380px;text-align:left;white-space:pre-line}
+.cerebro-paquets-supprimer .cerebro-bulle{cursor:help}
+/* Mention d'alerte dans une liste déroulante (ex. modèle sans configuration) / warning note in a dropdown */
+.cerebro-alerte { color: #b45309; }
+.select2-results__option--highlighted .cerebro-alerte { color: inherit; font-weight: 600; }

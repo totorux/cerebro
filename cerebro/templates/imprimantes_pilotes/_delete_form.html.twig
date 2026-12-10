@@ -1,0 +1,12 @@
+<td>
+  <div align=right>
+<form method="post" action="{{ path('imprimantes_pilotes_delete', {'id': imprimantes_pilote.id}) }}" onsubmit="return confirm('{{ 'Êtes-vous sûr de vouloir supprimer le pilote %nom% du modèle %ref% (OS : %system%) ?'|trans({'%nom%': imprimantes_pilote.Nom, '%ref%': imprimantes_pilote.Modeles.Ref, '%system%': imprimantes_pilote.Modeles.Os.System})|e('js') }}');">
+    <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ imprimantes_pilote.id) }}">
+    <button class="btn btn-danger btn-icon-split">
+      <span class="icon text-white-50">
+          <i class="fas fa-trash-alt"></i>
+      </span>
+    </button>
+</form>
+</div>
+</td></tr></table>

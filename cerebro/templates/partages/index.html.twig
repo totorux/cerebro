@@ -1,0 +1,51 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Liste des partages'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Liste des partages'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('partages_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+{% endblock %}
+{% block table %}
+        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+        <thead>
+            <tr>
+                <th>{{ 'NomPartage'|trans }}</th>
+                <th>{{ 'Serveur'|trans }}</th>
+                <th>{{ 'Service'|trans }}</th>
+                <th class="cerebro-gauche">{{ 'Attribué à'|trans }}</th>
+                <th>{{ 'actions'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for partage in partages %}
+            <tr>
+                <td data-order="{{ partage.NomPartage }}">{{ include('attribution/_nom.html.twig', {nom: partage.NomPartage, lien: path('partages_fiche', {'id': partage.id})}) }}</td>
+                <td>{{ partage.Serveur.nomserveur ?? "" }}</td>
+                <td>{{ partage.IdService.nom ?? "" }}</td>
+                {{ include('attribution/_cellule.html.twig', {a: attributions[partage.id] ?? null, lien: path('partages_fiche', {'id': partage.id})}) }}
+                <td>
+                  <div class="cerebro-actions">
+                  <form method="post" action="{{ path('partages_delete', {'id': partage.id}) }}" onsubmit="return confirm('{{ 'Êtes-vous sûr de vouloir supprimer le partage %nompartage% ?'|trans({'%nompartage%': partage.NomPartage})|e('js') }}');">
+                      <input type="hidden" name="_method" value="DELETE">
+                      <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ partage.id) }}">
+                      <button class="btn btn-danger btn-icon-split btn-sm" title="{{ 'Supprimer (les utilisateurs ne sont pas supprimés)'|trans }}">
+                        <span class="icon text-white-50"><i class="fas fa-trash-alt"></i></span>
+                      </button>
+                  </form>
+                  </div>
+                </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="5">{{ 'Pas de donnée trouvée'|trans }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

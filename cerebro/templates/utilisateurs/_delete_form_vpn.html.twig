@@ -1,0 +1,20 @@
+<td>
+    <div align=right>
+      <form method="post" action="{{ path('vpn_delete_util', {'id': vpn_id, 'idutil': utilisateur.id}) }}" onsubmit="return confirm('{{ 'Êtes-vous sûr de vouloir supprimer les accès de %nom% ?'|trans({'%nom%': utilisateur.Nom})|e('js') }}');">
+    <input type="hidden" name="_method" value="DELETEUTIL">
+    <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ vpn_id) }}">
+    <button class="btn btn-danger btn-icon-split">
+      <span class="icon text-white-50">
+          <i class="fas fa-trash-alt"></i>
+      </span>
+      <span class="text">{{ 'VPN / Proxy'|trans }}</span>
+    </button>
+</form>
+</br>
+<button type="button" class="btn btn-danger btn-icon-split" disabled title="{{ 'Supprimez d\'abord l\'accès VPN / Proxy'|trans }}">
+  <span class="icon text-white-50">
+      <i class="fas fa-trash-alt"></i>
+  </span>
+</button>
+</div>
+</td></tr></table>

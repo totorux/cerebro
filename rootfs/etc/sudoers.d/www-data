@@ -1,0 +1,4 @@
+# Généré pour Cerebro : www-data peut lancer repo-manager.sh et cerebro-keys (et eux seuls) en root
+www-data ALL = (root) NOPASSWD: /var/repo/repo-manager.sh
+# Clés et certificats du serveur (page « Clés du serveur ») / Server keys and certificates
+www-data ALL = (root) NOPASSWD: /var/repo/cerebro-keys

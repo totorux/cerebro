@@ -1,0 +1,155 @@
+<style>
+    /* Cadre "Configuration" */
+    .config-frame {
+        border: 1px solid #dee2e6;
+        border-radius: 8px;
+        padding: 8px 20px 4px;
+        margin: 0 0 24px;
+        background: #f8f9fa;
+    }
+    .config-frame legend {
+        width: auto;
+        padding: 0 8px;
+        margin-bottom: 0;
+        font-size: 13px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .03em;
+        color: #6c757d;
+    }
+
+    /* Ligne d'un switch */
+    .config-switch-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 0;
+        border-bottom: 1px solid #eee;
+        min-height: 40px;
+    }
+    .config-switch-row:last-child {
+        border-bottom: none;
+    }
+    .config-switch-row label {
+        margin-bottom: 0;
+        cursor: pointer;
+    }
+    .config-menu-icon {
+        color: #6c757d;
+        margin-right: 6px;
+    }
+
+    /* Switch autonome (indépendant du thème de formulaire) */
+    .switch-toggle {
+        position: relative;
+        display: inline-block;
+        width: 44px;
+        height: 24px;
+        flex-shrink: 0;
+    }
+    .switch-toggle-input {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+        z-index: 2;
+    }
+    .switch-toggle-slider {
+        position: absolute;
+        inset: 0;
+        background-color: #ccc;
+        border-radius: 999px;
+        transition: background-color .2s;
+        pointer-events: none;
+    }
+    .switch-toggle-slider::before {
+        content: "";
+        position: absolute;
+        height: 18px;
+        width: 18px;
+        left: 3px;
+        bottom: 3px;
+        background-color: #fff;
+        border-radius: 50%;
+        transition: transform .2s;
+        box-shadow: 0 1px 2px rgba(0,0,0,.25);
+    }
+    /* Etat coché : vert + curseur qui glisse a droite */
+    .switch-toggle-input:checked + .switch-toggle-slider {
+        background-color: #28a745;
+    }
+    .switch-toggle-input:checked + .switch-toggle-slider::before {
+        transform: translateX(20px);
+    }
+    .switch-toggle-input:focus-visible + .switch-toggle-slider {
+        outline: 2px solid #28a745;
+        outline-offset: 2px;
+    }
+</style>
+
+{{ form_start(form) }}
+
+    {{ form_row(form.Statuts) }}
+
+    <fieldset class="config-frame">
+        <legend>{{ 'Configuration'|trans }}</legend>
+
+        {% for child in [form.Openvpn, form.Proxy, form.WGGSM, form.WGPC] %}
+            <div class="config-switch-row">
+                <label for="{{ child.vars.id }}">{{ child.vars.label|trans }}</label>
+                <span class="switch-toggle">
+                    <input type="checkbox"
+                           id="{{ child.vars.id }}"
+                           name="{{ child.vars.full_name }}"
+                           value="{{ child.vars.value }}"
+                           {% if child.vars.checked %}checked="checked"{% endif %}
+                           class="switch-toggle-input">
+                    <span class="switch-toggle-slider"></span>
+                </span>
+            </div>
+        {% endfor %}
+    </fieldset>
+
+    {% set catalogue_menus = constant('App\\Entity\\ServeurStatut::MENUS') %}
+    <fieldset class="config-frame">
+        <legend>{{ form.MenusVisibles.vars.label|trans }}</legend>
+
+        {% for child in form.MenusVisibles %}
+            <div class="config-switch-row">
+                <label for="{{ child.vars.id }}">
+                    <i class="fas fa-fw {{ catalogue_menus[child.vars.value][1] }} config-menu-icon"></i>
+                    {{ child.vars.label|trans }}
+                </label>
+                <span class="switch-toggle">
+                    <input type="checkbox"
+                           id="{{ child.vars.id }}"
+                           name="{{ child.vars.full_name }}"
+                           value="{{ child.vars.value }}"
+                           {% if child.vars.checked %}checked="checked"{% endif %}
+                           class="switch-toggle-input">
+                    <span class="switch-toggle-slider"></span>
+                </span>
+            </div>
+        {% endfor %}
+        <div class="config-switch-row text-muted small">
+            <span><i class="fas fa-fw fa-sitemap config-menu-icon"></i> {{ 'Tableau de bord, Parc et Administration : toujours affichés (ainsi que OS pris en charge et Serveurs SMB)'|trans }}</span>
+        </div>
+        {% do form.MenusVisibles.setRendered %}
+    </fieldset>
+
+    <div align=right>
+        <button class="btn btn-success btn-icon-split">
+            <span class="icon text-white-50">
+                <i class="fas fa-save"></i>
+            </span>
+      <span class="text">{{ 'Enregistrer'|trans }}</span>
+        </button>
+    </div>
+
+    {{ form_widget(form._token) }}
+
+{{ form_end(form, {'render_rest': false}) }}

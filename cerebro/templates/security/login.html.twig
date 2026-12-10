@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="{{ app.request.locale }}" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ 'Connexion à CEREBRO'|trans }}</title>
+  <link rel="icon" href="{{ asset('assets/favicon.ico') }}" sizes="any">
+  <link rel="icon" href="{{ asset('assets/cerebro/img/cerebro-icone.svg') }}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{{ asset('assets/apple-touch-icon.png') }}">
+  <link rel="stylesheet" href="{{ asset('assets/vendor/source-sans-3/source-sans-3.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/vendor/fontawesome/css/all.min.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/vendor/adminlte/css/adminlte.min.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/cerebro/cerebro.css') }}">
+</head>
+<body class="login-page cerebro-login d-flex align-items-center justify-content-center">
+  <div class="login-box p-3">
+    <div class="login-logo text-center mb-3">
+      <img src="{{ asset('assets/cerebro/img/cerebro-icone.svg') }}" alt="" class="cerebro-login-icone me-2"><b>CEREBRO</b>
+    </div>
+    <div class="card shadow-lg border-0">
+      <div class="card-body login-card-body p-4">
+        <img src="{{ asset('assets/cerebro/img/logo-login.webp') }}" alt="" class="cerebro-login-img d-block mx-auto mb-4">
+
+        {# Session expirée (voir CerebroAuthenticator::start) / expired session #}
+        {% for envoi in app.flashes('session_expiree') %}
+          <div class="alert alert-warning d-flex align-items-start gap-2" role="alert">
+            <i class="fas fa-clock mt-1"></i>
+            <div>
+              <div class="fw-semibold">{{ 'Votre session a expiré.'|trans }}</div>
+              <div class="small">
+                {% if envoi == 'post' %}
+                  {{ 'Le formulaire envoyé n\'a pas été enregistré : reconnectez-vous puis recommencez la saisie.'|trans }}
+                {% else %}
+                  {{ 'Reconnectez-vous : vous reviendrez sur la page demandée.'|trans }}
+                {% endif %}
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+
+        {% if error %}
+          <div class="alert alert-danger d-flex align-items-center gap-2" role="alert">
+            <i class="fas fa-exclamation-triangle"></i>
+            <span>{{ error.messageKey|trans(error.messageData, 'security') }}</span>
+          </div>
+        {% endif %}
+
+        <form action="{{ path('login') }}" method="post">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+          <div class="input-group mb-3">
+            <input type="text" class="form-control" id="username" name="_username" value="{{ last_username }}"
+                   placeholder="{{ 'Nom d\'utilisateur'|trans }}" autocomplete="username" required autofocus>
+            <span class="input-group-text"><i class="fas fa-user"></i></span>
+          </div>
+          <div class="input-group mb-4">
+            <input type="password" class="form-control" id="password" name="_password"
+                   placeholder="{{ 'Mot de passe'|trans }}" autocomplete="current-password" required>
+            <span class="input-group-text"><i class="fas fa-lock"></i></span>
+          </div>
+          <button type="submit" class="btn btn-primary w-100">
+            <i class="fas fa-sign-in-alt me-1"></i>{{ 'Connexion'|trans }}
+          </button>
+        </form>
+      </div>
+    </div>
+    {# Langue de l'interface (mémorisée pour la session, puis dans le compte) #}
+    <div class="text-center mt-3 cerebro-login-langues">
+      {% for code, nom in cerebro_langues.disponibles %}
+        {% if not loop.first %}<span class="mx-1">·</span>{% endif %}
+        {% set drapeau %}<img src="{{ asset('assets/cerebro/img/drapeaux/' ~ code ~ '.svg') }}" class="cerebro-drapeau me-1" alt="">{% endset %}
+        {% if code == app.request.locale %}<strong>{{ drapeau }}{{ nom }}</strong>{% else %}<a href="{{ path('changer_langue', {langue: code}) }}" lang="{{ code }}">{{ drapeau }}{{ nom }}</a>{% endif %}
+      {% endfor %}
+    </div>
+  </div>
+</body>
+</html>

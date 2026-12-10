@@ -1,0 +1,97 @@
+{% extends 'datatable-adminLTE_index.html.twig' %}
+
+{% block title %}CEREBRO: {{ 'Liste des imprimantes'|trans }}{% endblock %}
+{% block titre_table %}
+{{ 'Liste des imprimantes'|trans }}
+{% endblock %}
+{% block nouv_table %}
+<a href="{{ path('app_printer_new') }}" class="btn btn-secondary btn-icon-split">
+ <span class="icon text-white-50">
+  <i class="fas fa-plus-square"></i>
+ </span>
+</a>
+{% endblock %}
+{% block table %}
+        <table class="table table-bordered" id="dataTable">
+        <thead>
+            <tr>
+                <th>{{ 'NumI'|trans }}</th>
+                <th>{{ 'Nom'|trans }}</th>
+                <th>{{ 'Publié'|trans }}</th>
+                <th>{{ 'Modèle'|trans }}</th>
+                <th>{{ 'Adresse IP'|trans }}</th>
+                <th>{{ 'Bureaux / Lieux'|trans }}</th>
+                <th class="cerebro-gauche">{{ 'Affectée à'|trans }}</th>
+                <th>{{ 'Actions'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for printer in printers %}
+            <tr>
+                <td>{{ printer.InventoryNumber }}</td>
+                {% if printer.Model %}
+                  <td>
+                    <a href="{{ path('app_printer_to_comp_edit', {'id': printer.id}) }}" title="{{ 'Fiche et affectation de l\'imprimante'|trans }}" class="btn w-100 btn-outline-primary btn-sm">
+                      <span class="icon">
+                      <i class="fas fa-edit me-1"></i>{{ printer.Name }}
+                      </span>
+                    </a>
+                  </td>
+                <td>
+                  <div align="center">
+                    {{ include('printer/_publiee.html.twig', {printer: printer}) }}
+                  </div>
+                </td>
+                  <td>
+                    {{ '%ref% - OS : %system% - Configurations : %nb%'|trans({'%ref%': printer.Model.Ref, '%system%': printer.Model.Os.System, '%nb%': printer.Model.NbConfigurations}) }}
+                  </td>
+                {% else %}
+                  <td>{{ include('attribution/_nom.html.twig', {nom: printer.Name, lien: path('app_printer_to_comp_edit', {'id': printer.id}), titre: 'Fiche et affectation de l\'imprimante'|trans}) }}</td>
+                <td>
+                  <div align="center">
+                    {{ include('printer/_publiee.html.twig', {printer: printer}) }}
+                  </div>
+                </td>
+                  {# Une seule cellule « Modèle » : même nombre de colonnes que l'en-tête (DataTables)
+                     EN: a single "Model" cell: same column count as the header (DataTables) #}
+                  <td><span class="text-warning"><i class="fas fa-exclamation-triangle me-1"></i>{{ 'Aucun modèle : imprimante non envoyée aux postes'|trans }}</span></td>
+                {% endif %}
+                <td>{{ printer.IpAddress }}</td>
+                <td>{{ printer.Office.Name }}</td>
+                {# Postes qui reçoivent l'imprimante (même règle que la configuration des postes) ; tri sur le total
+                   EN: computers receiving the printer (same rule as the computer configuration); sorted by total #}
+                {% set aff = affectations[printer.id] ?? {'directs': 0, 'lieu': 0, 'total': 0} %}
+                <td class="cerebro-gauche" data-order="{{ aff.total }}">
+                  {% if aff.total == 0 %}
+                    <a href="{{ path('app_printer_to_comp_edit', {'id': printer.id}) }}" class="badge text-bg-warning text-decoration-none" title="{{ 'Aucun poste ne reçoit cette imprimante'|trans }}">
+                      <i class="fas fa-exclamation-triangle me-1"></i>{{ 'Aucune affectation'|trans }}
+                    </a>
+                  {% else %}
+                    <a href="{{ path('app_printer_to_comp_edit', {'id': printer.id}) }}" class="fw-semibold">{{ '%count% poste(s)'|trans({'%count%': aff.total}) }}</a>
+                    <div class="small">
+                      {% if aff.directs > 0 %}<span class="badge text-bg-primary me-1">{{ '%count% direct(s)'|trans({'%count%': aff.directs}) }}</span>{% endif %}
+                      {% if aff.lieu > 0 %}<span class="badge text-bg-secondary">{{ '%count% par le lieu'|trans({'%count%': aff.lieu}) }}</span>{% endif %}
+                    </div>
+                  {% endif %}
+                </td>
+                <td>
+                  <div class="cerebro-actions">
+                  <form method="post" action="{{ path('app_printer_delete', {'id': printer.id}) }}" onsubmit="return confirm('{{ 'Êtes-vous sûr de vouloir supprimer : %inventorynumber% - %name% ?'|trans({'%inventorynumber%': printer.InventoryNumber, '%name%': printer.Name})|e('js') }}');">
+                      <input type="hidden" name="_method" value="DELETE">
+                      <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ printer.id) }}">
+                      <button class="btn btn-danger btn-icon-split btn-sm">
+                        <span class="icon text-white-50">
+                            <i class="fas fa-trash-alt"></i>
+                        </span>
+                      </button>
+                  </form>
+                  </div>
+                </td>
+            </tr>
+        {# Liste vide : message de DataTables (une ligne « colspan » déclencherait la même alerte de colonnes)
+           EN: empty list: DataTables message (a "colspan" row would trigger the same column warning) #}
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}
+

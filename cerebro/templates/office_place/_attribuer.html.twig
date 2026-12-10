@@ -1,0 +1,38 @@
+{# Bouton « Attribuer » et fenêtre à double liste (imprimantes ou postes d'un lieu)
+   EN: "Assign" button and dual-list window (printers or computers of a place)
+   Paramètres : type (imprimantes|postes), elements (tous), dans_lieu (ceux du lieu), titre, retour (show|edit) #}
+{% if not en_attente and is_granted('OUTIL_MODIFICATION', 'global.lieux') %}
+  <button type="button" class="btn btn-sm btn-outline-primary ms-auto" data-bs-toggle="modal" data-bs-target="#attribuer-{{ type }}">
+    <i class="fas fa-exchange-alt me-1"></i>{{ 'Attribuer'|trans }}
+  </button>
+  <div class="modal fade" id="attribuer-{{ type }}" tabindex="-1" aria-labelledby="attribuer-{{ type }}-titre" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+      <form method="post" action="{{ path('app_office_place_attribuer', {'id': office_place.id, 'type': type}) }}" class="modal-content">
+        <input type="hidden" name="_token" value="{{ csrf_token('attribuer_' ~ type ~ office_place.id) }}">
+        <input type="hidden" name="retour" value="{{ retour|default('show') }}">
+        <div class="modal-header">
+          <h5 class="modal-title" id="attribuer-{{ type }}-titre">{{ titre }}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ 'Fermer'|trans }}"></button>
+        </div>
+        <div class="modal-body">
+          {% set ids_lieu = dans_lieu|map(e => e.id) %}
+          <select name="ids[]" multiple class="cerebro-attribuer-liste" size="12">
+            {% for e in elements %}
+              {% set nom = type == 'imprimantes' ? e.Name ~ (e.InventoryNumber ? ' (' ~ e.InventoryNumber ~ ')' : '') : e.Nom %}
+              <option value="{{ e.id }}"{{ e.id in ids_lieu ? ' selected' }}>{{ nom }}{% if e.id not in ids_lieu and e.Office %} [{{ e.Office.Name }}]{% endif %}</option>
+            {% endfor %}
+          </select>
+          <p class="text-body-secondary small mt-2 mb-0">
+            <i class="fas fa-info-circle me-1"></i>{{ type == 'imprimantes'
+              ? 'Une imprimante ajoutée quitte son lieu actuel ; une imprimante retirée passe dans EnAttente (plus envoyée aux postes).'|trans
+              : 'Un poste ajouté quitte son lieu actuel ; un poste retiré passe dans EnAttente.'|trans }}
+          </p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ 'Annuler'|trans }}</button>
+          <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>{{ 'Enregistrer'|trans }}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endif %}
