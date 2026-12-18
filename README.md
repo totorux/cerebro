@@ -6,6 +6,9 @@ Cerebro est une plateforme auto-hébergée de gestion du parc informatique d'une
 stack Docker. Elle réunit l'administration des utilisateurs, des postes et des accès, et gère la distribution des
 logiciels sur les postes Linux.
 
+Elle gère uniquement la configuration des postes de travail : pour le moment, elle ne gère pas la configuration des
+serveurs (Active Directory, partages de fichiers).
+
 Développée à l'origine en Symfony 4, puis mise à jour et corrigée avec l'IA Claude.
 
 ## Fonctions principales

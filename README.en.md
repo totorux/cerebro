@@ -6,6 +6,9 @@ Cerebro is a self-hosted platform for managing a local authority's IT fleet, dep
 together the administration of users, computers and access rights, and handles software distribution to Linux
 computers.
 
+It only manages the configuration of workstations: for now, it does not manage the configuration of servers
+(Active Directory, file shares).
+
 Originally developed with Symfony 4, then updated and fixed with the Claude AI.
 
 ## Main features
